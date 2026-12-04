@@ -1,0 +1,4 @@
+# Let the compiler use every SIMD instruction of the machine it builds on
+# (NEON + dot-product on Apple M-series, AVX2/AVX-512 on x86).
+[build]
+rustflags = ["-C", "target-cpu=native"]

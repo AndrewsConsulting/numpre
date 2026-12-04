@@ -1,0 +1,13 @@
+[package]
+name = "numri-llm"
+version = "0.1.0"
+edition = "2021"
+description = "From-scratch LLM inference in Rust (Llama / Qwen2 / SmolLM2 architectures): mmap safetensors, int8 kernels, KV cache. No ML framework."
+license = "MIT"
+repository = "https://github.com/AndrewsConsulting/numri"
+
+[dependencies]
+rayon = "1"
+memmap2 = "0.9"
+serde_json = "1"
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
