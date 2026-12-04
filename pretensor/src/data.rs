@@ -290,3 +290,72 @@ pub fn load_medmnist(path: &Path, split: &str) -> Result<Dataset, String> {
     let k = labels.iter().max().map(|m| m + 1).unwrap_or(0);
     Ok(Dataset { images, labels, channels: c, height: h, width: w, classes: (0..k).map(|i| i.to_string()).collect() })
 }
+
+// ---------------------------------------------------------------- MedMNIST download
+
+/// Official MedMNIST v2/v3 distribution on Zenodo (record 10519652). Set
+/// `PRETENSOR_MEDMNIST_URL` to use a mirror (files must keep their names).
+pub const MEDMNIST_URL: &str = "https://zenodo.org/records/10519652/files";
+
+/// The 2D MedMNIST datasets this loader supports (28×28; ChestMNIST is multi-label).
+pub const MEDMNIST_2D: &[&str] = &[
+    "pathmnist", "dermamnist", "octmnist", "pneumoniamnist", "retinamnist", "breastmnist",
+    "bloodmnist", "tissuemnist", "organamnist", "organcmnist", "organsmnist",
+];
+
+/// Where downloads go: `$MEDMNIST_ROOT` or `~/.medmnist` (shared with the Python package).
+pub fn medmnist_dir() -> std::path::PathBuf {
+    if let Some(d) = std::env::var_os("MEDMNIST_ROOT") {
+        return d.into();
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_else(|| ".".into());
+    std::path::PathBuf::from(home).join(".medmnist")
+}
+
+fn valid_medmnist(path: &Path) -> bool {
+    load_npz(path)
+        .map(|a| ["train", "val", "test"].iter().all(|s| a.contains_key(&format!("{s}_images")) && a.contains_key(&format!("{s}_labels"))))
+        .unwrap_or(false)
+}
+
+/// Download `<name>.npz` (e.g. "pneumoniamnist") into [`medmnist_dir`] unless a
+/// valid copy is already there. Pure Rust (HTTPS via `ureq`). Returns the path.
+#[cfg(feature = "download")]
+pub fn download_medmnist(name: &str) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    let name = name.trim_end_matches(".npz").to_lowercase();
+    if !MEDMNIST_2D.contains(&name.as_str()) {
+        return Err(format!("unknown or unsupported dataset '{name}'; choose one of: {}", MEDMNIST_2D.join(", ")));
+    }
+    let dir = medmnist_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dest = dir.join(format!("{name}.npz"));
+    if dest.exists() && valid_medmnist(&dest) {
+        return Ok(dest);
+    }
+    let base = std::env::var("PRETENSOR_MEDMNIST_URL").unwrap_or_else(|_| MEDMNIST_URL.to_string());
+    let url = format!("{}/{name}.npz?download=1", base.trim_end_matches('/'));
+    eprintln!("downloading {url}");
+    let resp = ureq::get(&url).call().map_err(|e| format!("download failed: {e}"))?;
+    let mut reader = resp.into_body().into_reader();
+    let tmp = dir.join(format!("{name}.npz.part"));
+    let mut f = File::create(&tmp).map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; 1 << 16];
+    let mut total = 0usize;
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| format!("download interrupted: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+        total += n;
+    }
+    drop(f);
+    if !valid_medmnist(&tmp) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("downloaded {total} bytes but the file is not a valid MedMNIST .npz"));
+    }
+    std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
+    eprintln!("saved {} ({:.1} MB)", dest.display(), total as f64 / 1e6);
+    Ok(dest)
+}

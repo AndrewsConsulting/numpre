@@ -1,10 +1,13 @@
 //! Train and evaluate a CNN on a MedMNIST 2D dataset (e.g. PneumoniaMNIST,
 //! BreastMNIST, DermaMNIST, BloodMNIST) with pretensor.
 //!
-//!   cargo run --release -p pretensor --example medmnist -- ~/.medmnist/pneumoniamnist.npz
+//!   cargo run --release -p pretensor --example medmnist -- pneumoniamnist
+//!
+//! The dataset is downloaded in Rust from MedMNIST's official Zenodo record
+//! into ~/.medmnist on first use. A path to an existing .npz also works.
 //!
 //! Options: --model small|medium (medium)  --epochs N (10)  --batch N (128)
-//!          --lr F (0.001)  --seed N (0)  --json out.json
+//!          --lr F (0.001)  --seed N (0)  --json out.json  --download-only
 //!
 //! Uses the official train / val / test split. The epoch with the best
 //! validation AUC is kept and evaluated once on the test split.
@@ -30,7 +33,22 @@ fn evaluate(model: &Sequential, d: &Dataset, classes: usize) -> Report {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let get = |k: &str| args.iter().position(|a| a == k).map(|i| args[i + 1].clone());
-    let path = PathBuf::from(args.get(1).filter(|a| !a.starts_with("--")).expect("usage: medmnist <file.npz> [options]"));
+    let target = args.get(1).filter(|a| !a.starts_with("--")).expect("usage: medmnist <dataset name | file.npz> [options]").clone();
+    let path = if target.ends_with(".npz") && PathBuf::from(&target).exists() {
+        PathBuf::from(&target)
+    } else {
+        match data::download_medmnist(&target) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+    };
+    if args.iter().any(|a| a == "--download-only") {
+        println!("{}", path.display());
+        return;
+    }
     let epochs: usize = get("--epochs").map(|v| v.parse().unwrap()).unwrap_or(10);
     let batch: usize = get("--batch").map(|v| v.parse().unwrap()).unwrap_or(128);
     let lr: f32 = get("--lr").map(|v| v.parse().unwrap()).unwrap_or(1e-3);

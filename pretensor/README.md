@@ -28,7 +28,7 @@ for (x, y) in train.batches(64, Some(&mut rng)) {
 | Layers | `Linear`, `Conv2d`, `ReLU`, `MaxPool2d`, `Flatten`, `Sequential`, `small_cnn`, `medium_cnn` |
 | Metrics | ROC AUC (binary / macro one-vs-rest), accuracy, sensitivity, specificity, confusion matrix |
 | Optimizers | `Sgd` (momentum, weight decay), `Adam` |
-| Data | MedMNIST `.npz` (any NumPy `.npz`/`.npy`), MNIST/Fashion-MNIST IDX files (plain or `.gz`), image folders (`root/<class>/*.png\|jpg`, RGB or grayscale, resized), synthetic shapes |
+| Data | MedMNIST download + `.npz` loader (any NumPy `.npz`/`.npy`), MNIST/Fashion-MNIST IDX files (plain or `.gz`), image folders (`root/<class>/*.png\|jpg`, RGB or grayscale, resized), synthetic shapes |
 | Speed | convolution as im2col + one large GEMM per layer; Accelerate on macOS; rayon across cores |
 
 ## Verified against PyTorch
@@ -69,16 +69,22 @@ pretensor reads its `.npz` files directly (`data::load_medmnist`). It reports th
 - per-class sensitivity and specificity;
 - confusion matrix.
 
+Everything on the pretensor side is Rust:
+- **Download:** `data::download_medmnist` fetches the file from MedMNIST's official Zenodo record over HTTPS into `~/.medmnist`, then checks it before use.
+- **Then:** loading, training and evaluation.
+
 ```bash
-pip3 install medmnist torch numpy
-python3 -c "import medmnist; [getattr(medmnist, n)(split='train', download=True) for n in ('PneumoniaMNIST','BreastMNIST')]"
+# pretensor only: no Python needed
+cargo run --release -p pretensor --example medmnist -- pneumoniamnist --epochs 10
+cargo run --release -p pretensor --example medmnist -- breastmnist --epochs 10
 
-# pretensor alone
-cargo run --release -p pretensor --example medmnist -- ~/.medmnist/pneumoniamnist.npz --epochs 10
-
-# pretensor vs PyTorch: same CNN, settings and thread count; writes benchmarks/medmnist-<date>/results.csv
-python3 pretensor/tests/medmnist_benchmark.py ~/.medmnist/pneumoniamnist.npz ~/.medmnist/breastmnist.npz --epochs 10 --threads 4
+# pretensor vs PyTorch: same CNN, settings and thread count
+# (Python is used only to run PyTorch); writes benchmarks/medmnist-<date>/results.csv
+pip3 install torch numpy
+python3 pretensor/tests/medmnist_benchmark.py pneumoniamnist breastmnist --epochs 10 --threads 4
 ```
+Supported datasets: pathmnist, dermamnist, octmnist, pneumoniamnist, retinamnist, breastmnist, bloodmnist, tissuemnist, organamnist, organcmnist, organsmnist.
+Use `MEDMNIST_ROOT` to change the download folder, or `PRETENSOR_MEDMNIST_URL` to use a mirror.
 Both libraries keep the epoch with the best validation AUC and evaluate it once on the test split.
 Multi-label ChestMNIST and the 3D datasets are not supported yet.
 **For research and education only. Not a diagnostic tool.**

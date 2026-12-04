@@ -1,8 +1,11 @@
 """MedMNIST benchmark: pretensor (Rust) vs PyTorch, same model and settings.
 
-    pip3 install torch numpy medmnist
-    python3 -c "import medmnist; [getattr(medmnist, n)(split='train', download=True) for n in ('PneumoniaMNIST','BreastMNIST')]"
-    python3 pretensor/tests/medmnist_benchmark.py ~/.medmnist/pneumoniamnist.npz ~/.medmnist/breastmnist.npz
+    pip3 install torch numpy
+    python3 pretensor/tests/medmnist_benchmark.py pneumoniamnist breastmnist
+
+Datasets are downloaded by pretensor itself (Rust, from MedMNIST's official
+Zenodo record into ~/.medmnist); Python is only needed to run PyTorch.
+You can also pass paths to existing .npz files.
 
 Both libraries train the same CNN (conv32-pool-conv64-pool-fc128-fc) with Adam,
 the same batch size, learning rate, epochs and thread count. Both keep the
@@ -137,7 +140,7 @@ def pretensor_run(path, a, out_json):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("npz", nargs="+")
+    ap.add_argument("datasets", nargs="+", help="MedMNIST names (e.g. pneumoniamnist) or .npz paths")
     ap.add_argument("--epochs", type=int, default=10)
     ap.add_argument("--batch", type=int, default=128)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -149,8 +152,12 @@ def main():
     out_dir = a.out or os.path.join(ROOT, "benchmarks", f"medmnist-{datetime.date.today().isoformat()}")
     os.makedirs(out_dir, exist_ok=True)
     rows = []
-    for path in a.npz:
-        path = os.path.expanduser(path)
+    exe = os.path.join(ROOT, "target", "release", "examples", "medmnist")
+    for item in a.datasets:
+        path = os.path.expanduser(item)
+        if not (path.endswith(".npz") and os.path.exists(path)):
+            # pretensor (Rust) downloads and validates the file, then prints its path
+            path = subprocess.run([exe, item, "--download-only"], check=True, capture_output=True, text=True).stdout.strip().splitlines()[-1]
         name = os.path.splitext(os.path.basename(path))[0]
         print(f"\n=== {name} ({a.epochs} epochs, batch {a.batch}, lr {a.lr}, {a.threads} threads each) ===", flush=True)
         p = pretensor_run(path, a, os.path.join(out_dir, f"{name}_pretensor.json"))
