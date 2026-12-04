@@ -183,3 +183,110 @@ pub fn synthetic_shapes(n: usize, size: usize, rng: &mut Rng) -> Dataset {
     }
     Dataset { images, labels, channels: 1, height: size, width: size, classes: vec!["square".into(), "disc".into(), "cross".into()] }
 }
+
+// ---------------------------------------------------------------- NumPy .npy / .npz
+
+/// A NumPy array read from a `.npy` blob: values as f64 plus its shape.
+pub struct NpyArray {
+    pub shape: Vec<usize>,
+    pub data: Vec<f64>,
+}
+
+/// Parse one `.npy` blob (format versions 1–3; little-endian u1/i1/u2/i2/u4/i4/u8/i8/f4/f8/bool, C order).
+pub fn parse_npy(b: &[u8]) -> Result<NpyArray, String> {
+    if b.len() < 10 || &b[..6] != b"\x93NUMPY" {
+        return Err("not a .npy file".into());
+    }
+    let (hlen, start) = match b[6] {
+        1 => (u16::from_le_bytes([b[8], b[9]]) as usize, 10),
+        2 | 3 => (u32::from_le_bytes([b[8], b[9], b[10], b[11]]) as usize, 12),
+        v => return Err(format!("unsupported .npy version {v}")),
+    };
+    let header = std::str::from_utf8(&b[start..start + hlen]).map_err(|_| "bad .npy header")?;
+    let field = |key: &str| -> Result<String, String> {
+        let i = header.find(&format!("'{key}'")).ok_or(format!(".npy header has no {key}"))?;
+        let rest = &header[i + key.len() + 2..];
+        let rest = rest[rest.find(':').ok_or("bad header")? + 1..].trim_start();
+        let end = if rest.starts_with('(') { rest.find(')').ok_or("bad shape")? + 1 } else { rest.find(',').unwrap_or(rest.len()) };
+        Ok(rest[..end].trim().trim_matches('\'').to_string())
+    };
+    let descr = field("descr")?;
+    if field("fortran_order")? == "True" {
+        return Err("Fortran-ordered arrays are not supported".into());
+    }
+    let shape: Vec<usize> = field("shape")?
+        .trim_matches(|c| c == '(' || c == ')')
+        .split(',')
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim().parse::<usize>().map_err(|_| format!("bad shape entry {s}")))
+        .collect::<Result<_, _>>()?;
+    let n: usize = shape.iter().product();
+    let body = &b[start + hlen..];
+    macro_rules! read {
+        ($t:ty, $sz:expr) => {{
+            if body.len() < n * $sz {
+                return Err("truncated .npy data".into());
+            }
+            body[..n * $sz].chunks_exact($sz).map(|c| <$t>::from_le_bytes(c.try_into().unwrap()) as f64).collect()
+        }};
+    }
+    let data: Vec<f64> = match descr.as_str() {
+        "|u1" | "<u1" | "|b1" => body[..n].iter().map(|&v| v as f64).collect(),
+        "|i1" | "<i1" => body[..n].iter().map(|&v| v as i8 as f64).collect(),
+        "<u2" => read!(u16, 2),
+        "<i2" => read!(i16, 2),
+        "<u4" => read!(u32, 4),
+        "<i4" => read!(i32, 4),
+        "<u8" => read!(u64, 8),
+        "<i8" => read!(i64, 8),
+        "<f4" => read!(f32, 4),
+        "<f8" => read!(f64, 8),
+        d => return Err(format!("unsupported .npy dtype {d}")),
+    };
+    Ok(NpyArray { shape, data })
+}
+
+/// Read every array in a `.npz` (plain or compressed) by name.
+pub fn load_npz(path: &Path) -> Result<std::collections::HashMap<String, NpyArray>, String> {
+    let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out = std::collections::HashMap::new();
+    for i in 0..z.len() {
+        let mut entry = z.by_index(i).map_err(|e| e.to_string())?;
+        let name = entry.name().map_err(|e| e.to_string())?.trim_end_matches(".npy").to_string();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        out.insert(name.clone(), parse_npy(&buf).map_err(|e| format!("{name}: {e}"))?);
+    }
+    Ok(out)
+}
+
+/// Load one split ("train", "val" or "test") of a MedMNIST 2D `.npz`
+/// (e.g. `pneumoniamnist.npz`): images N×H×W (gray) or N×H×W×3 (RGB), uint8.
+/// Multi-label sets (ChestMNIST) are not supported.
+pub fn load_medmnist(path: &Path, split: &str) -> Result<Dataset, String> {
+    let mut arrays = load_npz(path)?;
+    let x = arrays.remove(&format!("{split}_images")).ok_or(format!("{split}_images not in {}", path.display()))?;
+    let y = arrays.remove(&format!("{split}_labels")).ok_or(format!("{split}_labels not in {}", path.display()))?;
+    let (n, h, w, c) = match x.shape.as_slice() {
+        [n, h, w] => (*n, *h, *w, 1),
+        [n, h, w, 3] => (*n, *h, *w, 3),
+        s => return Err(format!("unsupported image shape {s:?} (2D MedMNIST expected)")),
+    };
+    if y.shape.len() == 2 && y.shape[1] != 1 {
+        return Err("multi-label datasets (like ChestMNIST) are not supported".into());
+    }
+    if y.data.len() != n {
+        return Err("image and label counts differ".into());
+    }
+    let mut images = Vec::with_capacity(n * c * h * w);
+    for i in 0..n {
+        let img = &x.data[i * h * w * c..(i + 1) * h * w * c];
+        for ch in 0..c {
+            images.extend((0..h * w).map(|p| (img[p * c + ch] / 255.0) as f32)); // HWC -> CHW
+        }
+    }
+    let labels: Vec<usize> = y.data.iter().map(|&v| v as usize).collect();
+    let k = labels.iter().max().map(|m| m + 1).unwrap_or(0);
+    Ok(Dataset { images, labels, channels: c, height: h, width: w, classes: (0..k).map(|i| i.to_string()).collect() })
+}

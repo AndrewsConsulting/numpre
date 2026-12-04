@@ -144,3 +144,20 @@ pub fn small_cnn(in_ch: usize, classes: usize, side: usize, rng: &mut Rng) -> Se
         .add(Flatten)
         .add(Linear::new(32 * s * s, classes, rng))
 }
+
+/// A wider CNN with a hidden layer: conv32 → pool → conv64 → pool → fc128 → fc(classes).
+/// Side must be divisible by 4.
+pub fn medium_cnn(in_ch: usize, classes: usize, side: usize, rng: &mut Rng) -> Sequential {
+    let s = side / 4;
+    Sequential::new()
+        .add(Conv2d::new(in_ch, 32, 3, 1, 1, rng))
+        .add(ReLU)
+        .add(MaxPool2d::new(2))
+        .add(Conv2d::new(32, 64, 3, 1, 1, rng))
+        .add(ReLU)
+        .add(MaxPool2d::new(2))
+        .add(Flatten)
+        .add(Linear::new(64 * s * s, 128, rng))
+        .add(ReLU)
+        .add(Linear::new(128, classes, rng))
+}

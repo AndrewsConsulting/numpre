@@ -25,9 +25,10 @@ for (x, y) in train.batches(64, Some(&mut rng)) {
 |---|---|
 | Tensor | f32, NCHW layout, reverse-mode autograd, `backward()`, `no_grad()` |
 | Ops | `matmul`, `add`, `scale`, `add_bias`, `relu`, `conv2d` (stride, padding), `max_pool2d`, `flatten`/`reshape`, `cross_entropy` |
-| Layers | `Linear`, `Conv2d`, `ReLU`, `MaxPool2d`, `Flatten`, `Sequential`, `small_cnn` |
+| Layers | `Linear`, `Conv2d`, `ReLU`, `MaxPool2d`, `Flatten`, `Sequential`, `small_cnn`, `medium_cnn` |
+| Metrics | ROC AUC (binary / macro one-vs-rest), accuracy, sensitivity, specificity, confusion matrix |
 | Optimizers | `Sgd` (momentum, weight decay), `Adam` |
-| Data | MNIST/Fashion-MNIST IDX files (plain or `.gz`), image folders (`root/<class>/*.png\|jpg`, RGB or grayscale, resized), synthetic shapes |
+| Data | MedMNIST `.npz` (any NumPy `.npz`/`.npy`), MNIST/Fashion-MNIST IDX files (plain or `.gz`), image folders (`root/<class>/*.png\|jpg`, RGB or grayscale, resized), synthetic shapes |
 | Speed | convolution as im2col + one large GEMM per layer; Accelerate on macOS; rayon across cores |
 
 ## Verified against PyTorch
@@ -55,6 +56,32 @@ batch in both libraries:
 - Full table: [BENCHMARKS.md](../BENCHMARKS.md).
 
 On a 2-core Linux VM without Accelerate, pretensor was slower: 0.35× for training and 0.46× for inference against PyTorch's oneDNN kernels.
+
+## Medical imaging benchmark (MedMNIST)
+[MedMNIST v2](https://medmnist.com/) is a public collection of standardised biomedical image datasets (CC BY 4.0) with official train / validation / test splits. Examples:
+- PneumoniaMNIST: chest X-ray, 2 classes;
+- BreastMNIST: breast ultrasound, 2 classes;
+- DermaMNIST and BloodMNIST: RGB, multi-class.
+
+pretensor reads its `.npz` files directly (`data::load_medmnist`). It reports the metrics used in medical imaging (`metrics::report`):
+- ROC AUC;
+- accuracy;
+- per-class sensitivity and specificity;
+- confusion matrix.
+
+```bash
+pip3 install medmnist torch numpy
+python3 -c "import medmnist; [getattr(medmnist, n)(split='train', download=True) for n in ('PneumoniaMNIST','BreastMNIST')]"
+
+# pretensor alone
+cargo run --release -p pretensor --example medmnist -- ~/.medmnist/pneumoniamnist.npz --epochs 10
+
+# pretensor vs PyTorch: same CNN, settings and thread count; writes benchmarks/medmnist-<date>/results.csv
+python3 pretensor/tests/medmnist_benchmark.py ~/.medmnist/pneumoniamnist.npz ~/.medmnist/breastmnist.npz --epochs 10 --threads 4
+```
+Both libraries keep the epoch with the best validation AUC and evaluate it once on the test split.
+Multi-label ChestMNIST and the 3D datasets are not supported yet.
+**For research and education only. Not a diagnostic tool.**
 
 ## Train
 ```bash
