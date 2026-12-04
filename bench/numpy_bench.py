@@ -1,4 +1,4 @@
-"""Same workloads as numri/examples/bench.rs, in NumPy. python3 bench/numpy_bench.py"""
+"""Same workloads as numpre/examples/bench.rs, in NumPy. python3 bench/numpy_bench.py"""
 import json
 import time
 

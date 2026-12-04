@@ -3,7 +3,7 @@
 //! `exp`, `ln`, `sqrt` and `tanh` on contiguous f32/f64 arrays call Apple's
 //! hand-tuned NEON routines (`vvexpf`, `vvlogf`, …). Large arrays are split
 //! into chunks processed on all cores, so Mac users get Apple's per-core speed
-//! *and* numri's parallelism. On by default on macOS; `NUMRI_NO_ACCEL=1`
+//! *and* numpre's parallelism. On by default on macOS; `NUMPRE_NO_ACCEL=1`
 //! turns it off for comparisons. On other systems these methods use portable
 //! Rust (the `vforce-shim` feature links a test stand-in so the same code path
 //! can be verified on Linux).
@@ -45,7 +45,7 @@ pub(crate) enum Fun {
 
 pub(crate) fn active() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| ENABLED && std::env::var_os("NUMRI_NO_ACCEL").is_none())
+    *ON.get_or_init(|| ENABLED && std::env::var_os("NUMPRE_NO_ACCEL").is_none())
 }
 
 const CHUNK: usize = 1 << 15;

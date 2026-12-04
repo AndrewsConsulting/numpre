@@ -4,7 +4,7 @@
 
 Writes:
     runs/mymodel/tokenizer.json   byte-level BPE trained on your text (HF format,
-                                  loadable by numri-llm's Rust `tokenizers`)
+                                  loadable by numpre-llm's Rust `tokenizers`)
     runs/mymodel/train.bin        uint16 token ids (99%)
     runs/mymodel/val.bin          uint16 token ids (1%)
 Documents are separated by blank lines (or one doc per file) and joined

@@ -2,10 +2,10 @@
 
 Everything here starts from **random weights**: your tokenizer, your data,
 your training run. The result is a standard Llama-architecture checkpoint
-that `numri-llm` (Rust) runs directly.
+that `numpre-llm` (Rust) runs directly.
 
 ```
-your text ──prepare.py──► tokenizer.json + train.bin ──train.py──► model.safetensors ──numri-llm──► text
+your text ──prepare.py──► tokenizer.json + train.bin ──train.py──► model.safetensors ──numpre-llm──► text
 ```
 
 ## 1. Setup (Mac)
@@ -39,13 +39,13 @@ python3 trainer/train.py --data runs/mymodel --steps 20000
 
 ## 5. Run it with your Rust engine
 ```bash
-cargo build --release -p numri-llm
-./target/release/numri-llm runs/mymodel --prompt "Once upon a time" --max-tokens 200 --temp 0.8
+cargo build --release -p numpre-llm
+./target/release/numpre-llm runs/mymodel --prompt "Once upon a time" --max-tokens 200 --temp 0.8
 ```
 
 ## Verified (in CI-like test, tiny model on synthetic stories)
 - Training loss fell from 6.13 to 0.31 within 400 CPU steps.
-- numri-llm logits match PyTorch's: max relative error 4.5e-7 (f32) / 4.0e-3 (int8), 100% top-1 agreement.
+- numpre-llm logits match PyTorch's: max relative error 4.5e-7 (f32) / 4.0e-3 (int8), 100% top-1 agreement.
 
 ## Honest expectations
 | Size | What it can do |

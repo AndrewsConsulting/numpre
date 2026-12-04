@@ -1,7 +1,7 @@
 """Correctness check: tiny random models vs an independent NumPy implementation
 of Hugging Face Llama/Qwen2 numerics.
 
-    cargo build --release -p numri-llm && python3 numri-llm/tests/reference.py
+    cargo build --release -p numpre-llm && python3 numpre-llm/tests/reference.py
 """
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BIN = os.path.join(ROOT, "target", "release", "numri-llm")
+BIN = os.path.join(ROOT, "target", "release", "numpre-llm")
 
 
 def write_safetensors(path, tensors, dtype):

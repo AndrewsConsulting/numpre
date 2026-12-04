@@ -1,12 +1,12 @@
-# numri — NumPy-style arrays, native to Rust
+# numpre — NumPy-style arrays, native to Rust
 
 A working prototype of a NumPy-like core in Rust, with a Python module that
 shares memory with NumPy in both directions (no copies).
 
-[![crates.io](https://img.shields.io/crates/v/numri.svg)](https://crates.io/crates/numri)
+[![crates.io](https://img.shields.io/crates/v/numpre.svg)](https://crates.io/crates/numpre)
 
 ```bash
-cargo add numri
+cargo add numpre
 ```
 
 ## What's built (v0.2)
@@ -17,35 +17,35 @@ cargo add numri
 | Views | `slice`, `t`/`permute`, `flip`, `reshape`, `broadcast_to` are O(1) and allocate nothing |
 | Safety | **Copy-on-write**: writing to a shared buffer copies it first, so one view can't change another by accident (NumPy allows that) |
 | Kernel engine | One const-generic N-ary broadcast kernel: merges contiguous axes → SIMD-friendly inner loop → rayon parallelism |
-| Fusion | `zip3_with` / `numri.fma` computes `a*b+c` in **one pass with no temporary arrays** |
+| Fusion | `zip3_with` / `numpre.fma` computes `a*b+c` in **one pass with no temporary arrays** |
 | Reductions | `sum/mean/max/min`, plus `sum_axis/max_axis/min_axis` with a cache-friendly strategy chosen from the strides |
 | Math | `exp`, `ln`, `sqrt`, `tanh` (Apple Accelerate vForce on macOS) |
 | Linalg | `matmul`: Apple Accelerate on macOS, optional system BLAS (`--features blas`), otherwise a blocked parallel Rust GEMM. Strided and transposed views are read in place |
 | Dtypes | f32, f64, i32, i64, u8 (Rust); f64 (Python) |
-| Python | `numri.asarray(np_array)` → zero-copy; `np.asarray(numri_array)` → zero-copy (read-only); releases the GIL during kernels |
+| Python | `numpre.asarray(np_array)` → zero-copy; `np.asarray(numpre_array)` → zero-copy (read-only); releases the GIL during kernels |
 
 ## Apple Silicon advantage (automatic on any Mac)
-Nothing to configure: on macOS, numri switches these on by itself.
+Nothing to configure: on macOS, numpre switches these on by itself.
 
 | Feature | What it does | Turn off to compare |
 |---|---|---|
-| **Accelerate GEMM** | f32/f64 `matmul` runs on Apple's BLAS, which uses the M-series matrix units. Sliced and transposed views are passed without copying | `NUMRI_NO_BLAS=1` |
-| **Accelerate vForce math** | `exp`, `ln`, `sqrt`, `tanh` use Apple's tuned NEON routines, split across all cores | `NUMRI_NO_ACCEL=1` |
+| **Accelerate GEMM** | f32/f64 `matmul` runs on Apple's BLAS, which uses the M-series matrix units. Sliced and transposed views are passed without copying | `NUMPRE_NO_BLAS=1` |
+| **Accelerate vForce math** | `exp`, `ln`, `sqrt`, `tanh` use Apple's tuned NEON routines, split across all cores | `NUMPRE_NO_ACCEL=1` |
 | **ARM-native min/max** | reductions compile to single FMAXNM/FMINNM vector instructions | — |
-| **Zero-copy NumPy interop** | NumPy ↔ numri share one buffer, with no copies in either direction | — |
+| **Zero-copy NumPy interop** | NumPy ↔ numpre share one buffer, with no copies in either direction | — |
 
-Check from Rust with `numri::blas_enabled()` / `numri::accel_enabled()`, or from Python with `numri.backends()`.
+Check from Rust with `numpre::blas_enabled()` / `numpre::accel_enabled()`, or from Python with `numpre.backends()`.
 
 ## Benchmarks — measured on Apple M4
 MacBook Air M4, 10 threads, macOS 26.6, NumPy 2.5.2 using Accelerate, float32.
-Command: `python3 stress/run.py --quick`. Best of N runs; speed-up = NumPy time ÷ numri time (higher is better for numri).
+Command: `python3 stress/run.py --quick`. Best of N runs; speed-up = NumPy time ÷ numpre time (higher is better for numpre).
 Raw output is reproducible with the command above.
 
 - **Correctness:** a 19.7M-parameter transformer gave identical outputs in both libraries (max relative error 5.8e-7, 100% top-1 agreement).
-- **Peak memory** for the whole suite: numri 480 MB, NumPy 561 MB.
-- numri was more than 5% faster on **17 of 31 workloads on 1 core** and on **27 of 31 with all cores**. On all cores the four exceptions are within 6% of NumPy: the three matmul sizes (0.94–0.97×, both libraries use Accelerate) and the full-sequence transformer (0.99×, dominated by matmul).
+- **Peak memory** for the whole suite: numpre 480 MB, NumPy 561 MB.
+- numpre was more than 5% faster on **17 of 31 workloads on 1 core** and on **27 of 31 with all cores**. On all cores the four exceptions are within 6% of NumPy: the three matmul sizes (0.94–0.97×, both libraries use Accelerate) and the full-sequence transformer (0.99×, dominated by matmul).
 
-| Workload | NumPy ms | numri ms, all cores | speed-up, all cores | speed-up, 1 core |
+| Workload | NumPy ms | numpre ms, all cores | speed-up, all cores | speed-up, 1 core |
 |---|---:|---:|---:|---:|
 | `exp(a)`, 10M | 24.01 | 1.38 | **17.4×** | 3.07× |
 | `exp(a)`, 1M | 2.40 | 0.13 | **18.2×** | 2.61× |
@@ -65,30 +65,30 @@ Raw output is reproducible with the command above.
 | hot loop `(x*2+1).sum()`, 1M × 200 | 89.2 | 68.9 | 1.29× | 0.59× |
 
 Honest notes:
-- NumPy runs elementwise operations on a single thread; numri uses all cores. The 1-core column is the like-for-like comparison.
+- NumPy runs elementwise operations on a single thread; numpre uses all cores. The 1-core column is the like-for-like comparison.
 - The run was on a fanless MacBook Air, so 1-core numbers vary by about ±20% between runs as it heats up.
-- On Linux and Intel, NumPy's SIMD `exp`/`tanh` beat numri's portable fallback. The maths advantage above is Mac-specific.
+- On Linux and Intel, NumPy's SIMD `exp`/`tanh` beat numpre's portable fallback. The maths advantage above is Mac-specific.
 
 ## Layout
 ```
-numri/            core crate (rayon; Accelerate on macOS)
+numpre/            core crate (rayon; Accelerate on macOS)
   src/storage.rs  aligned + pooled + foreign (borrowed) storage
   src/kernel.rs   fused N-ary broadcast engine
   src/array.rs    Array<T>, views, COW
   src/reduce.rs   reductions        src/linalg.rs  GEMM
   src/blas.rs     Accelerate / CBLAS matmul   src/accel.rs  Accelerate vForce math
   tests/core.rs   integration tests     examples/stress.rs, examples/bench.rs
-numri-py/         PyO3 0.30 bindings (buffer protocol in/out) + pytest suite
-numri-llm/        from-scratch LLM inference engine (Llama / Qwen2 / SmolLM2)
+numpre-py/         PyO3 0.30 bindings (buffer protocol in/out) + pytest suite
+numpre-llm/        from-scratch LLM inference engine (Llama / Qwen2 / SmolLM2)
 trainer/          train a Llama-architecture model from scratch
-stress/           numri vs NumPy stress suite (one command)
+stress/           numpre vs NumPy stress suite (one command)
 ```
 
 ## Build / test
 ```bash
-cargo test --release -p numri              # 13 integration + 1 unit + 1 doc test
-python3 stress/run.py --quick              # numri vs NumPy report
-cd numri-py && maturin develop --release && pytest python_tests   # 6 Python tests
+cargo test --release -p numpre              # 13 integration + 1 unit + 1 doc test
+python3 stress/run.py --quick              # numpre vs NumPy report
+cd numpre-py && maturin develop --release && pytest python_tests   # 6 Python tests
 ```
 
 ## Landscape — be honest about what already exists

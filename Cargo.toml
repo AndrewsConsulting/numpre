@@ -1,5 +1,5 @@
 [workspace]
-members = ["numri", "numri-py", "numri-llm"]
+members = ["numpre", "numpre-py", "numpre-llm"]
 resolver = "2"
 
 [profile.release]

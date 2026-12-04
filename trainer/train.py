@@ -4,9 +4,9 @@
 
 Runs on Apple GPU (MPS) automatically, else CUDA, else CPU. Every checkpoint
 is a Hugging Face-compatible folder (config.json + model.safetensors +
-tokenizer.json) that numri-llm runs directly:
+tokenizer.json) that numpre-llm runs directly:
 
-    ./target/release/numri-llm runs/mymodel --prompt "Once upon a time" --temp 0.8
+    ./target/release/numpre-llm runs/mymodel --prompt "Once upon a time" --temp 0.8
 
 Default size (~16M params) is chosen for a MacBook Air M4; scale with
 --dim/--layers once you see it working.

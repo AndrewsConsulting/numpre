@@ -20,7 +20,7 @@ pub(crate) const ENABLED: bool = cfg!(any(target_os = "macos", feature = "blas")
 
 pub(crate) fn active() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| ENABLED && std::env::var_os("NUMRI_NO_BLAS").is_none())
+    *ON.get_or_init(|| ENABLED && std::env::var_os("NUMPRE_NO_BLAS").is_none())
 }
 
 const ROW_MAJOR: c_int = 101;

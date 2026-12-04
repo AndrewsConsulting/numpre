@@ -1,5 +1,5 @@
 [package]
-name = "numri"
+name = "numpre"
 version = "0.2.0"
 readme = "../README.md"
 keywords = ["numpy", "ndarray", "array", "apple-silicon", "accelerate"]
@@ -7,7 +7,7 @@ categories = ["science", "mathematics", "data-structures"]
 edition = "2021"
 description = "NumPy-style n-dimensional arrays in Rust: strided zero-copy views, pooled 64-byte-aligned memory, fused broadcast kernels."
 license = "MIT"
-repository = "https://github.com/AndrewsConsulting/numri"
+repository = "https://github.com/AndrewsConsulting/numpre"
 
 [dependencies]
 rayon = "1"

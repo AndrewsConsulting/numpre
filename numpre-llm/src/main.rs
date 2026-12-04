@@ -1,7 +1,7 @@
-//! numri-llm — run a Hugging Face Llama/Qwen2/SmolLM2 checkpoint with
+//! numpre-llm — run a Hugging Face Llama/Qwen2/SmolLM2 checkpoint with
 //! a from-scratch Rust engine (no ML framework).
 //!
-//!   numri-llm <model_dir> --prompt "Explain RoPE" [--chat] [--max-tokens 256]
+//!   numpre-llm <model_dir> --prompt "Explain RoPE" [--chat] [--max-tokens 256]
 //!             [--temp 0.7] [--top-p 0.9] [--seed 42] [--ctx 4096] [--f32]
 //!
 //! <model_dir> holds config.json, tokenizer.json and *.safetensors.
@@ -129,7 +129,7 @@ fn chat_prompt(tok: &Tokenizer, user: &str) -> (String, Vec<String>) {
 fn run() -> Result<(), String> {
     let a = parse_args().map_err(|e| {
         if e.is_empty() {
-            "usage: numri-llm <model_dir> --prompt TEXT [--chat] [--max-tokens N] [--temp T] [--top-p P] [--seed S] [--ctx N] [--f32]".into()
+            "usage: numpre-llm <model_dir> --prompt TEXT [--chat] [--max-tokens N] [--temp T] [--top-p P] [--seed S] [--ctx N] [--f32]".into()
         } else {
             e
         }
@@ -160,7 +160,7 @@ fn run() -> Result<(), String> {
     }
 
     eprintln!(
-        "[numri-llm] {} layers, dim {}, {} heads ({} kv) | weights {:.2} GB ({}) | KV cache {:.2} GB | loaded in {:.1}s | {} threads",
+        "[numpre-llm] {} layers, dim {}, {} heads ({} kv) | weights {:.2} GB ({}) | KV cache {:.2} GB | loaded in {:.1}s | {} threads",
         m.cfg.layers,
         m.cfg.dim,
         m.cfg.heads,
@@ -205,7 +205,7 @@ fn run() -> Result<(), String> {
     let gen_s = t2.elapsed().as_secs_f64();
     println!();
     eprintln!(
-        "[numri-llm] prompt {} tok in {:.2}s ({:.1} tok/s) | generated {} tok in {:.2}s ({:.1} tok/s)",
+        "[numpre-llm] prompt {} tok in {:.2}s ({:.1} tok/s) | generated {} tok in {:.2}s ({:.1} tok/s)",
         ids.len(),
         prefill_s,
         ids.len() as f64 / prefill_s.max(1e-9),

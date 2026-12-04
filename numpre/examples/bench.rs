@@ -2,7 +2,7 @@
 //! Prints JSON lines; compare with bench/numpy_bench.py (same workloads).
 use std::time::Instant;
 
-use numri::{pool_stats, reset_pool_stats, Array};
+use numpre::{pool_stats, reset_pool_stats, Array};
 
 fn best<F: FnMut()>(reps: usize, mut f: F) -> f64 {
     f();
@@ -21,7 +21,7 @@ fn main() {
     let b = Array::<f64>::linspace(1.0, 2.0, n);
     let c = Array::<f64>::linspace(2.0, 3.0, n);
 
-    let r = |name: &str, ms: f64| println!("{{\"lib\":\"numri\",\"op\":\"{name}\",\"ms\":{ms:.3}}}");
+    let r = |name: &str, ms: f64| println!("{{\"lib\":\"numpre\",\"op\":\"{name}\",\"ms\":{ms:.3}}}");
 
     r("a*b+c (operators, 1 temporary)", best(10, || { let _ = &(&a * &b) + &c; }));
     r("a*b+c (consuming ops, buffer reused)", best(10, || { let _ = (&a * &b) + &c; }));
@@ -37,7 +37,7 @@ fn main() {
         let x = Array::<f64>::linspace(-1.0, 1.0, s * s).reshape(&[s, s]);
         let ms = best(3, || { let _ = x.matmul(&x); });
         r(&format!("matmul {s}"), ms);
-        println!("{{\"lib\":\"numri\",\"op\":\"matmul {s} GFLOP/s\",\"ms\":{:.2}}}", 2.0 * (s as f64).powi(3) / ms / 1e6);
+        println!("{{\"lib\":\"numpre\",\"op\":\"matmul {s} GFLOP/s\",\"ms\":{:.2}}}", 2.0 * (s as f64).powi(3) / ms / 1e6);
     }
 
     // Allocation behaviour in a hot loop
@@ -49,7 +49,7 @@ fn main() {
     }
     let s = pool_stats();
     println!(
-        "{{\"lib\":\"numri\",\"op\":\"100-iter loop: system allocs\",\"ms\":{},\"reused\":{},\"fresh_mb\":{:.1}}}",
+        "{{\"lib\":\"numpre\",\"op\":\"100-iter loop: system allocs\",\"ms\":{},\"reused\":{},\"fresh_mb\":{:.1}}}",
         s.fresh_allocs, s.reused, s.fresh_bytes as f64 / 1e6
     );
 }

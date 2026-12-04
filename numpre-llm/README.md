@@ -1,4 +1,4 @@
-# numri-llm — LLM inference from scratch in Rust
+# numpre-llm — LLM inference from scratch in Rust
 
 Runs Hugging Face checkpoints of the **Llama family** (Llama 3.x, SmolLM2,
 TinyLlama, Qwen2/2.5) using only Rust you can read. There's no PyTorch, no
@@ -33,10 +33,10 @@ hf download HuggingFaceTB/SmolLM2-1.7B-Instruct --local-dir models/smollm2-1.7b
 #   or Qwen/Qwen2.5-0.5B-Instruct, or meta-llama/Llama-3.2-1B-Instruct (needs licence acceptance on HF)
 
 # 2. build (target-cpu=native is set in .cargo/config.toml)
-cargo build --release -p numri-llm
+cargo build --release -p numpre-llm
 
 # 3. chat
-./target/release/numri-llm models/smollm2-1.7b --chat --prompt "Explain unified memory in 3 bullets" --max-tokens 200 --temp 0.7 --ctx 2048
+./target/release/numpre-llm models/smollm2-1.7b --chat --prompt "Explain unified memory in 3 bullets" --max-tokens 200 --temp 0.7 --ctx 2048
 ```
 Flags: `--f32` (exact, 4× more memory), `--ctx N` (KV-cache length), `--temp 0` (greedy), `--top-p`, `--seed`.
 

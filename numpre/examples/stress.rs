@@ -1,11 +1,11 @@
-//! numri side of the numri-vs-NumPy stress suite. Normally launched by
+//! numpre side of the numpre-vs-NumPy stress suite. Normally launched by
 //! `python3 stress/run.py`; prints one JSON object per line.
 //!
 //!   cargo run --release --example stress -- <weights_dir> [--quick] [--only NAME]
 use std::collections::HashMap;
 use std::time::Instant;
 
-use numri::{pool_stats, reset_pool_stats, Array, Sl};
+use numpre::{pool_stats, reset_pool_stats, Array, Sl};
 
 type A = Array<f32>;
 
@@ -21,7 +21,7 @@ fn best<F: FnMut()>(reps: usize, mut f: F) -> f64 {
 }
 
 fn emit(name: &str, ms: f64, extra: &str) {
-    println!("{{\"lib\":\"numri\",\"name\":\"{name}\",\"ms\":{ms:.4}{extra}}}");
+    println!("{{\"lib\":\"numpre\",\"name\":\"{name}\",\"ms\":{ms:.4}{extra}}}");
 }
 
 fn max_rss_mb() -> f64 {
@@ -155,18 +155,18 @@ fn main() {
     let only = args.iter().position(|a| a == "--only").map(|i| args[i + 1].clone());
     let run = |n: &str| only.as_deref().map(|o| n.starts_with(o)).unwrap_or(true);
     let reps = if quick { 2 } else { 5 };
-    println!("{{\"lib\":\"numri\",\"info\":\"threads\",\"value\":{}}}", rayon::current_num_threads());
-    let backend = if numri::blas_enabled() { if cfg!(target_os = "macos") { "Apple Accelerate" } else { "system BLAS" } } else { "pure Rust" };
-    println!("{{\"lib\":\"numri\",\"info\":\"matmul_backend\",\"value\":\"{backend}\"}}");
-    let math = if numri::accel_enabled() { "Apple Accelerate vForce" } else { "portable Rust" };
-    println!("{{\"lib\":\"numri\",\"info\":\"math_backend\",\"value\":\"{math}\"}}");
+    println!("{{\"lib\":\"numpre\",\"info\":\"threads\",\"value\":{}}}", rayon::current_num_threads());
+    let backend = if numpre::blas_enabled() { if cfg!(target_os = "macos") { "Apple Accelerate" } else { "system BLAS" } } else { "pure Rust" };
+    println!("{{\"lib\":\"numpre\",\"info\":\"matmul_backend\",\"value\":\"{backend}\"}}");
+    let math = if numpre::accel_enabled() { "Apple Accelerate vForce" } else { "portable Rust" };
+    println!("{{\"lib\":\"numpre\",\"info\":\"math_backend\",\"value\":\"{math}\"}}");
 
     if run("transformer") {
         let (c, w, tokens) = load(&dir);
         let logits = prefill(&c, &w, &tokens);
         assert_eq!(logits.shape(), &[c.t, c.vocab]);
         let bytes: Vec<u8> = logits.to_vec().iter().flat_map(|v| v.to_le_bytes()).collect();
-        std::fs::write(format!("{dir}/numri_logits.bin"), bytes).unwrap();
+        std::fs::write(format!("{dir}/numpre_logits.bin"), bytes).unwrap();
         emit("transformer prefill (T tokens, full model)", best(reps, || { std::hint::black_box(prefill(&c, &w, &tokens)); }), "");
         let n_dec = 16;
         emit(
@@ -257,5 +257,5 @@ fn main() {
         let s = pool_stats();
         emit("hot loop 200x (x*2+1).sum() on 1M", ms, &format!(",\"fresh\":{},\"reused\":{}", s.fresh_allocs, s.reused));
     }
-    println!("{{\"lib\":\"numri\",\"info\":\"peak_rss_mb\",\"value\":{:.1}}}", max_rss_mb());
+    println!("{{\"lib\":\"numpre\",\"info\":\"peak_rss_mb\",\"value\":{:.1}}}", max_rss_mb());
 }

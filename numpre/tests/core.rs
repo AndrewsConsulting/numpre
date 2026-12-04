@@ -1,4 +1,4 @@
-use numri::{pool_stats, Array, Sl};
+use numpre::{pool_stats, Array, Sl};
 
 fn naive_matmul(a: &[f64], b: &[f64], m: usize, k: usize, n: usize) -> Vec<f64> {
     let mut c = vec![0.0; m * n];
@@ -39,7 +39,7 @@ fn slicing_matches_numpy_semantics() {
 
 #[test]
 fn views_are_zero_copy_and_writes_are_cow() {
-    numri::reset_pool_stats();
+    numpre::reset_pool_stats();
     let a = Array::<f64>::zeros(&[1000, 1000]);
     let before = pool_stats();
     let t = a.t();
@@ -132,7 +132,7 @@ fn matmul_matches_naive_including_transposed_views() {
 fn pool_recycles_temporaries() {
     let a = Array::<f64>::ones(&[1 << 16]);
     let _ = &a * 2.0; // warm the pool
-    numri::reset_pool_stats();
+    numpre::reset_pool_stats();
     for _ in 0..50 {
         let t = &a * 2.0; // temporary dropped every iteration
         assert_eq!(t.size(), 1 << 16);

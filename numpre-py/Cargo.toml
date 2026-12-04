@@ -1,14 +1,14 @@
 [package]
-name = "numri-py"
+name = "numpre-py"
 version = "0.1.0"
 edition = "2021"
-description = "Python bindings for numri: zero-copy in/out via the buffer protocol."
+description = "Python bindings for numpre: zero-copy in/out via the buffer protocol."
 license = "MIT"
 
 [lib]
-name = "numri"
+name = "numpre"
 crate-type = ["cdylib"]
 
 [dependencies]
-numri = { path = "../numri" }
+numpre = { path = "../numpre" }
 pyo3 = { version = "0.30", features = ["extension-module"] }

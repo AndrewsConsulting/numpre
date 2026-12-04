@@ -1,22 +1,22 @@
-//! Python module `numri`.
+//! Python module `numpre`.
 //!
-//! * **In:** `numri.asarray(x)` wraps any buffer-protocol object (NumPy array,
+//! * **In:** `numpre.asarray(x)` wraps any buffer-protocol object (NumPy array,
 //!   memoryview, array.array…) **without copying** — the buffer export is held
-//!   until the numri array is dropped.
+//!   until the numpre array is dropped.
 //! * **Out:** `NdArray` exports the buffer protocol, so `np.asarray(r)` is also
-//!   **zero-copy** (read-only, preserving numri's copy-on-write guarantee).
+//!   **zero-copy** (read-only, preserving numpre's copy-on-write guarantee).
 //! * Heavy kernels release the GIL.
 
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::Arc;
 
-use ::numri::{Array, Storage};
+use ::numpre::{Array, Storage};
 use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyBufferError, PyValueError};
 use pyo3::ffi;
 use pyo3::prelude::*;
 
-#[pyclass(frozen, name = "NdArray", module = "numri")]
+#[pyclass(frozen, name = "NdArray", module = "numpre")]
 struct NdArray {
     a: Array<f64>,
     // Cached for the buffer protocol; immutable for the object's lifetime.
@@ -186,7 +186,7 @@ impl NdArray {
         self.a.shape().first().copied().unwrap_or(0)
     }
     fn __repr__(&self) -> String {
-        format!("numri.{:?}", self.a)
+        format!("numpre.{:?}", self.a)
     }
 
     // ----- buffer protocol export (zero-copy to NumPy) -----
@@ -195,7 +195,7 @@ impl NdArray {
             return Err(PyBufferError::new_err("view is null"));
         }
         if (flags & ffi::PyBUF_WRITABLE) == ffi::PyBUF_WRITABLE {
-            return Err(PyBufferError::new_err("numri arrays export read-only buffers (copy-on-write)"));
+            return Err(PyBufferError::new_err("numpre arrays export read-only buffers (copy-on-write)"));
         }
         let me = slf.get();
         let a = &me.a;
@@ -277,21 +277,21 @@ fn linspace(start: f64, stop: f64, num: usize) -> NdArray {
 /// (fresh system allocations, pooled reuses, fresh bytes) for the calling thread.
 #[pyfunction]
 fn pool_stats() -> (usize, usize, usize) {
-    let s = ::numri::pool_stats();
+    let s = ::numpre::pool_stats();
     (s.fresh_allocs, s.reused, s.fresh_bytes)
 }
 /// Which Apple/BLAS accelerations are active: (matmul_blas, vforce_math).
 #[pyfunction]
 fn backends() -> (bool, bool) {
-    (::numri::blas_enabled(), ::numri::accel_enabled())
+    (::numpre::blas_enabled(), ::numpre::accel_enabled())
 }
 #[pyfunction]
 fn reset_pool_stats() {
-    ::numri::reset_pool_stats()
+    ::numpre::reset_pool_stats()
 }
 
 #[pymodule]
-fn numri(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn numpre(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<NdArray>()?;
     for f in [
         wrap_pyfunction!(asarray, m)?,

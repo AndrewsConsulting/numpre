@@ -1,4 +1,4 @@
-"""NumPy side of the stress suite (same workloads/names as numri/examples/stress.rs).
+"""NumPy side of the stress suite (same workloads/names as numpre/examples/stress.rs).
 Written the way an experienced NumPy user would write it (batched matmul for heads,
 in-place ops where idiomatic)."""
 import json

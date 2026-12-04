@@ -1,5 +1,5 @@
 /* Test stand-in for Apple vForce (same signatures), used only with the
-   `vforce-shim` feature on non-Apple systems to exercise numri's Accelerate
+   `vforce-shim` feature on non-Apple systems to exercise numpre's Accelerate
    code path. On macOS the real Accelerate framework is linked instead. */
 #include <math.h>
 #define SHIM(name, T, fn) void name(T *y, const T *x, const int *n) { for (int i = 0; i < *n; i++) y[i] = fn(x[i]); }
