@@ -84,6 +84,7 @@ numpre/            core crate (rayon; Accelerate on macOS)
   tests/core.rs   integration tests     examples/stress.rs, examples/bench.rs
 numpre-py/         PyO3 0.30 bindings (buffer protocol in/out) + pytest suite
 numpre-llm/        from-scratch LLM inference engine (Llama / Qwen2 / SmolLM2)
+pretensor/        PyTorch-style autograd + CNN library for images, built on numpre
 trainer/          train a Llama-architecture model from scratch
 stress/           numpre vs NumPy stress suite (one command)
 ```

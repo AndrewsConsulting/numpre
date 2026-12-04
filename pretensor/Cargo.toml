@@ -1,0 +1,20 @@
+[package]
+name = "pretensor"
+version = "0.1.0"
+edition = "2021"
+description = "A small PyTorch-style deep-learning library in Rust for image models: tensors with autograd, Conv2d/Linear, SGD/Adam, image loaders. Uses Apple Accelerate on macOS via numpre."
+license = "MIT"
+repository = "https://github.com/AndrewsConsulting/numpre"
+keywords = ["deep-learning", "autograd", "cnn", "tensor", "apple-silicon"]
+categories = ["science", "mathematics"]
+
+[features]
+default = ["image"]
+# Load folders of PNG/JPEG files (ImageFolder).
+image = ["dep:image"]
+
+[dependencies]
+numpre = { path = "../numpre", version = "0.2" }
+rayon = "1"
+flate2 = "1"
+image = { version = "0.25", optional = true, default-features = false, features = ["png", "jpeg"] }
