@@ -38,6 +38,24 @@ unsafe fn sum_run<T: Element>(p: *const T, n: usize, s: isize) -> T {
 
 #[inline]
 unsafe fn fold_run<T: Element>(p: *const T, n: usize, s: isize, init: T, f: impl Fn(T, T) -> T) -> T {
+    if s == 1 && n >= 8 {
+        let sl = std::slice::from_raw_parts(p, n);
+        let mut acc = [init; 8];
+        let mut it = sl.chunks_exact(8);
+        for c in &mut it {
+            for k in 0..8 {
+                acc[k] = f(acc[k], c[k]);
+            }
+        }
+        let mut t = init;
+        for a in acc {
+            t = f(t, a);
+        }
+        for &x in it.remainder() {
+            t = f(t, x);
+        }
+        return t;
+    }
     let mut t = init;
     for j in 0..n {
         t = f(t, *p.offset(j as isize * s));
@@ -108,11 +126,16 @@ impl<T: Element> Array<T> {
         self.reduce_all(id, move |p, n, s| unsafe { fold_run(p, n, s, *p, f) }, f)
     }
 
-    /// Sum along `axis`. Picks a cache-friendly strategy from the strides:
+    /// Reduce along `axis`. Picks a cache-friendly strategy from the strides:
     /// * axis has the smallest stride → reduce each contiguous run directly;
-    /// * otherwise → accumulate whole slabs `out += self[.., k, ..]`
+    /// * otherwise → combine whole slabs `out = combine(out, self[.., k, ..])`
     ///   (row-wise streaming, vectorised, no strided gathers).
-    pub fn sum_axis(&self, axis: usize) -> Array<T> {
+    fn reduce_axis(
+        &self,
+        axis: usize,
+        run: impl Fn(*const T, usize, isize) -> T + Sync,
+        combine: impl Fn(T, T) -> T + Sync + Copy,
+    ) -> Array<T> {
         assert!(axis < self.ndim());
         let n = self.shape[axis];
         let mut out_shape = self.shape.clone();
@@ -142,7 +165,7 @@ impl<T: Element> Array<T> {
                     off += ((r as isize / c) % out_shape[ax] as isize) * outer_strides[ax];
                 }
                 let b = base;
-                *dst = unsafe { sum_run(b.0.offset(off), n, s) };
+                *dst = run(unsafe { b.0.offset(off) }, n, s);
             };
             if m * n >= PAR_MIN {
                 o.par_iter_mut().enumerate().for_each(job);
@@ -151,12 +174,49 @@ impl<T: Element> Array<T> {
             }
             out
         } else {
-            let mut out = self.index_axis(axis, 0).copy();
-            for k in 1..n {
-                out += &self.index_axis(axis, k);
+            let first = self.index_axis(axis, 0);
+            let mut out = first.copy();
+            if first.is_contiguous() {
+                // Every slab is a contiguous run: stream slab k into out with a plain loop.
+                let sa = self.strides[axis];
+                let base = SendPtr(first.base_ptr());
+                let m = out.size();
+                let o = out.as_mut_slice();
+                let job = |(c, chunk): (usize, &mut [T])| {
+                    let b = base;
+                    for k in 1..n {
+                        let src = unsafe { std::slice::from_raw_parts(b.0.offset(k as isize * sa + (c * 4096) as isize), chunk.len()) };
+                        for (x, &y) in chunk.iter_mut().zip(src) {
+                            *x = combine(*x, y);
+                        }
+                    }
+                };
+                if m * n >= PAR_MIN {
+                    o.par_chunks_mut(4096).enumerate().for_each(job);
+                } else {
+                    o.chunks_mut(4096).enumerate().for_each(job);
+                }
+            } else {
+                for k in 1..n {
+                    out.zip_mut_with(&self.index_axis(axis, k), combine);
+                }
             }
             out
         }
+    }
+
+    pub fn sum_axis(&self, axis: usize) -> Array<T> {
+        self.reduce_axis(axis, |p, n, s| unsafe { sum_run(p, n, s) }, |a, b| a + b)
+    }
+    pub fn max_axis(&self, axis: usize) -> Array<T> {
+        assert!(self.shape[axis] > 0, "max of empty axis");
+        let f = |a: T, b: T| if b > a { b } else { a };
+        self.reduce_axis(axis, move |p, n, s| unsafe { fold_run(p, n, s, *p, f) }, f)
+    }
+    pub fn min_axis(&self, axis: usize) -> Array<T> {
+        assert!(self.shape[axis] > 0, "min of empty axis");
+        let f = |a: T, b: T| if b < a { b } else { a };
+        self.reduce_axis(axis, move |p, n, s| unsafe { fold_run(p, n, s, *p, f) }, f)
     }
 
     pub fn mean_axis(&self, axis: usize) -> Array<f64> {

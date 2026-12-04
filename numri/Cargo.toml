@@ -8,3 +8,6 @@ repository = "https://github.com/AndrewsConsulting/numri"
 
 [dependencies]
 rayon = "1"
+
+[dev-dependencies]
+libc = "0.2"

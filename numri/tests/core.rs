@@ -148,3 +148,41 @@ fn integer_types() {
     assert_eq!((&a * &a).sum(), 285);
     assert_eq!(a.ge(&Array::full(&[1], 5)).to_vec().iter().map(|&x| x as i64).sum::<i64>(), 5);
 }
+
+#[test]
+fn matmul_small_m_and_f32() {
+    // m = 1 (matrix-vector, LLM decode shape) and odd shapes exercise the tile planner
+    for &(m, k, n) in &[(1, 512, 2000), (3, 77, 1031), (130, 64, 17)] {
+        let a = Array::<f64>::linspace(-1.0, 1.0, m * k).reshape(&[m, k]);
+        let b = Array::<f64>::linspace(0.3, -0.7, k * n).reshape(&[k, n]);
+        close(&a.matmul(&b).to_vec(), &naive_matmul(&a.to_vec(), &b.to_vec(), m, k, n));
+    }
+    let a = Array::<f32>::linspace(-1.0, 1.0, 64 * 96).reshape(&[64, 96]);
+    let b = Array::<f32>::linspace(1.0, -1.0, 96 * 40).reshape(&[96, 40]);
+    let want = naive_matmul(&a.to_vec().iter().map(|&x| x as f64).collect::<Vec<_>>(), &b.to_vec().iter().map(|&x| x as f64).collect::<Vec<_>>(), 64, 96, 40);
+    for (x, y) in a.matmul(&b).to_vec().iter().zip(&want) {
+        assert!((*x as f64 - y).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn max_min_axis() {
+    let a = Array::<f64>::from_slice(&[3., 9., 1., 4., 2., 8.], &[2, 3]);
+    assert_eq!(a.max_axis(1).to_vec(), vec![9., 8.]);
+    assert_eq!(a.max_axis(0).to_vec(), vec![4., 9., 8.]);
+    assert_eq!(a.min_axis(1).to_vec(), vec![1., 2.]);
+    assert_eq!(a.t().max_axis(0).to_vec(), vec![9., 8.]);
+}
+
+#[test]
+fn axis0_reduction_multi_chunk() {
+    // 20 x 10_000: exercises the parallel slab path across several 4096-wide chunks
+    let a = Array::<f64>::arange(200_000).reshape(&[20, 10_000]);
+    let s = a.sum_axis(0).to_vec();
+    let m = a.max_axis(0).to_vec();
+    for j in [0usize, 4095, 4096, 8191, 9999] {
+        let want: f64 = (0..20).map(|i| (i * 10_000 + j) as f64).sum();
+        assert_eq!(s[j], want);
+        assert_eq!(m[j], (19 * 10_000 + j) as f64);
+    }
+}
