@@ -1,6 +1,9 @@
 [package]
 name = "numri"
-version = "0.1.0"
+version = "0.2.0"
+readme = "../README.md"
+keywords = ["numpy", "ndarray", "array", "apple-silicon", "accelerate"]
+categories = ["science", "mathematics", "data-structures"]
 edition = "2021"
 description = "NumPy-style n-dimensional arrays in Rust: strided zero-copy views, pooled 64-byte-aligned memory, fused broadcast kernels."
 license = "MIT"

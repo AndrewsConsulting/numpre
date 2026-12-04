@@ -3,7 +3,13 @@
 A working prototype of a NumPy-like core in Rust, with a Python module that
 shares memory with NumPy in both directions (no copies).
 
-## What's built (v0.1, all tested)
+[![crates.io](https://img.shields.io/crates/v/numri.svg)](https://crates.io/crates/numri)
+
+```bash
+cargo add numri
+```
+
+## What's built (v0.2)
 
 | Area | What it does |
 |---|---|
@@ -12,49 +18,11 @@ shares memory with NumPy in both directions (no copies).
 | Safety | **Copy-on-write**: writing to a shared buffer copies it first, so one view can't change another by accident (NumPy allows that) |
 | Kernel engine | One const-generic N-ary broadcast kernel: merges contiguous axes → SIMD-friendly inner loop → rayon parallelism |
 | Fusion | `zip3_with` / `numri.fma` computes `a*b+c` in **one pass with no temporary arrays** |
-| Reductions | `sum/mean/max/min`, `sum_axis` picks a cache-friendly strategy based on strides |
-| Linalg | Blocked, parallel GEMM written in Rust (no BLAS); reads transposed views in place |
+| Reductions | `sum/mean/max/min`, plus `sum_axis/max_axis/min_axis` with a cache-friendly strategy chosen from the strides |
+| Math | `exp`, `ln`, `sqrt`, `tanh` (Apple Accelerate vForce on macOS) |
+| Linalg | `matmul`: Apple Accelerate on macOS, optional system BLAS (`--features blas`), otherwise a blocked parallel Rust GEMM. Strided and transposed views are read in place |
 | Dtypes | f32, f64, i32, i64, u8 (Rust); f64 (Python) |
 | Python | `numri.asarray(np_array)` → zero-copy; `np.asarray(numri_array)` → zero-copy (read-only); releases the GIL during kernels |
-
-## Layout
-```
-numri/            core crate (no unsafe-heavy deps; only rayon)
-  src/storage.rs  aligned + pooled + foreign (borrowed) storage
-  src/kernel.rs   fused N-ary broadcast engine
-  src/array.rs    Array<T>, views, COW
-  src/reduce.rs   reductions        src/linalg.rs  GEMM
-  tests/core.rs   8 integration tests     examples/bench.rs
-numri-py/         PyO3 0.30 bindings (buffer protocol in/out) + pytest suite
-bench/numpy_bench.py   the same workloads in NumPy
-```
-
-## Build / test
-```bash
-cargo test --release                       # Rust: 8 integration + 1 unit + 1 doc test
-cargo run --release --example bench
-cd numri-py && maturin develop --release   # or: maturin build --release
-pytest python_tests                        # 5 Python tests
-```
-
-## Benchmarks (2-core cloud VM, f64; best of N runs)
-
-| Workload | NumPy 2.5.3 | numri (2 threads) | numri (1 thread) |
-|---|---|---|---|
-| `a*b+c`, 10M elements, operators | 33.0 ms | 18.1 ms | 39.6 ms |
-| same, fused (`zip3_with` / `numri.fma`) | — | **11.6 ms** | **25.6 ms** |
-| `sum`, 10M elements | 4.9 ms | 2.3 ms | 4.8 ms |
-| `m + m.T`, 4000×4000 | 78 ms | 67 ms | 133 ms |
-| `sum(axis=0)`, 4000×4000 | 8.6 ms | 11.2 ms | 13.1 ms |
-| `sum(axis=1)`, 4000×4000 | 10.3 ms | 3.9 ms | 8.8 ms |
-| matmul 1024² | **41.5 ms** (OpenBLAS) | 105.8 ms | — |
-| Hot loop, 100 iterations × 2 temporaries of 8 MB | not measured (NumPy caches only tiny buffers) | **1 system allocation, 199 reused** | |
-
-Takeaways:
-- NumPy runs elementwise ops on one thread; numri uses all cores. **Compare like with like using the 1-thread column.**
-- With one thread, fusion is the real gain: ~23% faster than NumPy's `a*b+c` and **no intermediate arrays**.
-- Areas where numri is weaker: transposed elementwise ops (needs tiled iteration) and GEMM (~2.5× slower than OpenBLAS).
-- From Python, `numri.asarray` on an 80 MB NumPy array takes ~6 µs because nothing is copied.
 
 ## Apple Silicon advantage (automatic on any Mac)
 Nothing to configure: on macOS, numri switches these on by itself.
@@ -64,14 +32,64 @@ Nothing to configure: on macOS, numri switches these on by itself.
 | **Accelerate GEMM** | f32/f64 `matmul` runs on Apple's BLAS, which uses the M-series matrix units. Sliced and transposed views are passed without copying | `NUMRI_NO_BLAS=1` |
 | **Accelerate vForce math** | `exp`, `ln`, `sqrt`, `tanh` use Apple's tuned NEON routines, split across all cores | `NUMRI_NO_ACCEL=1` |
 | **ARM-native min/max** | reductions compile to single FMAXNM/FMINNM vector instructions | — |
-| **Unified memory + zero-copy** | NumPy ↔ numri share one buffer, with no copies in either direction | — |
+| **Zero-copy NumPy interop** | NumPy ↔ numri share one buffer, with no copies in either direction | — |
 
 Check from Rust with `numri::blas_enabled()` / `numri::accel_enabled()`, or from Python with `numri.backends()`.
 
-Measured on an M4 (10 threads, `stress/run.py --quick`, after enabling Accelerate GEMM):
-- numri was faster than NumPy on 17 of 25 workloads on 1 core.
-- With all cores: transformer prefill 1.01×, decode-shaped 1.21×, `exp(sqrt)` 6–8×, outer-product broadcast 7.2×.
-- Outputs matched NumPy to 5.8e-7.
+## Benchmarks — measured on Apple M4
+MacBook Air M4, 10 threads, macOS 26.6, NumPy 2.5.2 using Accelerate, float32.
+Command: `python3 stress/run.py --quick`. Best of N runs; speed-up = NumPy time ÷ numri time (higher is better for numri).
+Raw output is reproducible with the command above.
+
+- **Correctness:** a 19.7M-parameter transformer gave identical outputs in both libraries (max relative error 5.8e-7, 100% top-1 agreement).
+- **Peak memory** for the whole suite: numri 480 MB, NumPy 561 MB.
+- numri was more than 5% faster on **17 of 31 workloads on 1 core** and on **27 of 31 with all cores**. On all cores the four exceptions are within 6% of NumPy: the three matmul sizes (0.94–0.97×, both libraries use Accelerate) and the full-sequence transformer (0.99×, dominated by matmul).
+
+| Workload | NumPy ms | numri ms, all cores | speed-up, all cores | speed-up, 1 core |
+|---|---:|---:|---:|---:|
+| `exp(a)`, 10M | 24.01 | 1.38 | **17.4×** | 3.07× |
+| `exp(a)`, 1M | 2.40 | 0.13 | **18.2×** | 2.61× |
+| `tanh(a)`, 10M | 12.90 | 1.98 | **6.5×** | 1.15× |
+| `exp(sqrt(a))*2` (closure), 10M | 28.12 | 3.52 | 8.0× | 1.18× |
+| outer product `col * row`, 2048² | 1.32 | 0.20 | 6.5× | 3.59× |
+| `sum` all, 2048² | 1.38 | 0.29 | 4.8× | 2.35× |
+| `sum(axis=1)`, 2048² | 0.89 | 0.26 | 3.5× | 1.77× |
+| `max(axis=1)`, 2048² | 0.70 | 0.25 | 2.8× | 0.86× |
+| `a*b+c` fused, 10M | 4.39 | 1.78 | 2.5× | 1.28× |
+| 100k ops on 64-element arrays | 202.0 | 82.3 | 2.5× | 2.38× |
+| 100k slice / transpose / reshape | 44.1 | 24.9 | 1.8× | 1.76× |
+| matrix–vector 1×4096 · 4096×4096 | 1.86 | 1.44 | 1.3× | 1.63× |
+| transformer, token-by-token shape | 20.09 | 17.05 | 1.18× | 1.12× |
+| transformer, full sequence | 12.14 | 12.25 | 0.99× | 0.88× |
+| matmul 1024² | 2.18 | 2.25 | 0.97× | 0.99× |
+| hot loop `(x*2+1).sum()`, 1M × 200 | 89.2 | 68.9 | 1.29× | 0.59× |
+
+Honest notes:
+- NumPy runs elementwise operations on a single thread; numri uses all cores. The 1-core column is the like-for-like comparison.
+- The run was on a fanless MacBook Air, so 1-core numbers vary by about ±20% between runs as it heats up.
+- On Linux and Intel, NumPy's SIMD `exp`/`tanh` beat numri's portable fallback. The maths advantage above is Mac-specific.
+
+## Layout
+```
+numri/            core crate (rayon; Accelerate on macOS)
+  src/storage.rs  aligned + pooled + foreign (borrowed) storage
+  src/kernel.rs   fused N-ary broadcast engine
+  src/array.rs    Array<T>, views, COW
+  src/reduce.rs   reductions        src/linalg.rs  GEMM
+  src/blas.rs     Accelerate / CBLAS matmul   src/accel.rs  Accelerate vForce math
+  tests/core.rs   integration tests     examples/stress.rs, examples/bench.rs
+numri-py/         PyO3 0.30 bindings (buffer protocol in/out) + pytest suite
+numri-llm/        from-scratch LLM inference engine (Llama / Qwen2 / SmolLM2)
+trainer/          train a Llama-architecture model from scratch
+stress/           numri vs NumPy stress suite (one command)
+```
+
+## Build / test
+```bash
+cargo test --release -p numri              # 13 integration + 1 unit + 1 doc test
+python3 stress/run.py --quick              # numri vs NumPy report
+cd numri-py && maturin develop --release && pytest python_tests   # 6 Python tests
+```
 
 ## Landscape — be honest about what already exists
 - **Rust arrays:** `ndarray`, `nalgebra`, `faer` (fast linear algebra), `rust-numpy` (PyO3 ↔ NumPy bridge).
@@ -80,13 +98,14 @@ Measured on an M4 (10 threads, `stress/run.py --quick`, after enabling Accelerat
 - ⇒ Don't build a new CUDA compiler. The gap worth filling is a NumPy-like layer that keeps the *same* `Array` API across CPU and GPU, built on those toolchains.
 
 ## Roadmap
-1. **Tiled iteration** for mixed-stride ops (closes the `m + m.T` gap).
-2. **Lazy expression graph** → fuse any chain (`(a*b+c).exp().sum()`) into one kernel (like numexpr / JAX).
-3. **GEMM micro-kernel**: pack A, use an 8×6 register tile, explicit SIMD via `std::simd` — or dispatch to `faer`.
-4. **Device storage:** add `Backing::Cuda` to `Storage`. Use `cudarc` for allocation/streams and a stream-ordered caching allocator (same idea as the CPU pool). Write elementwise/reduction kernels with `cuda-oxide`. The coalesced (shape, strides) the kernel engine produces already map directly onto GPU launches.
-5. **DLPack** import/export → zero-copy with PyTorch/JAX/CuPy, on both CPU and GPU.
-6. Python: indexing (`__getitem__`), more dtypes, NumPy `__array_ufunc__` protocol.
+1. **Tiled iteration** for mixed-stride ops (`m + m.T` is only at parity on 1 core).
+2. **Lazy expression graph** → fuse any chain (`(a*b+c).exp().sum()`) into one kernel (like numexpr / JAX); fixes the 1-core hot-loop gap.
+3. **Faster pure-Rust GEMM** for non-Mac systems without BLAS: pack A, 8×6 register tile, explicit SIMD — or dispatch to `faer`.
+4. **Metal GPU backend** on Apple Silicon. Unified memory means arrays need no copy to reach the GPU.
+5. **CUDA device storage:** add `Backing::Cuda` to `Storage`. Use `cudarc` for allocation/streams and a stream-ordered caching allocator (same idea as the CPU pool). Write elementwise/reduction kernels with `cuda-oxide`. The coalesced (shape, strides) the kernel engine produces already map directly onto GPU launches.
+6. **DLPack** import/export → zero-copy with PyTorch/JAX/CuPy, on both CPU and GPU.
+7. Python: indexing (`__getitem__`), more dtypes, NumPy `__array_ufunc__` protocol.
 
 ## Contribution path (open source)
 - Upstream small, self-contained wins first: e.g. a pooled allocator or a fused-ops RFC to `ndarray`, buffer-protocol export to `rust-numpy`.
-- Publish `numri` on crates.io/PyPI only once the API is stable; keep the benchmark table reproducible in CI.
+- Keep the benchmark table reproducible: `stress/run.py` regenerates it on any machine.
