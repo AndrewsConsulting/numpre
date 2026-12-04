@@ -186,3 +186,28 @@ fn axis0_reduction_multi_chunk() {
         assert_eq!(m[j], (19 * 10_000 + j) as f64);
     }
 }
+
+#[test]
+fn matmul_strided_views_all_layouts() {
+    // column slices (leading dim > k), transposed slices, row vectors, negative strides
+    let big = Array::<f64>::linspace(-1.0, 1.0, 40 * 50).reshape(&[40, 50]);
+    let a = big.slice(&[Sl::r(3, 20), Sl::r(5, 30)]); // 17x25, lda = 50
+    let b = big.slice(&[Sl::r(10, 35), Sl::r(0, 11)]); // 25x11, ldb = 50
+    let want = naive_matmul(&a.to_vec(), &b.to_vec(), 17, 25, 11);
+    close(&a.matmul(&b).to_vec(), &want);
+    let at = big.slice(&[Sl::r(5, 30), Sl::r(3, 20)]).t(); // 17x25 transposed view
+    let want_t = naive_matmul(&at.to_vec(), &b.to_vec(), 17, 25, 11);
+    close(&at.matmul(&b).to_vec(), &want_t);
+    let af = a.flip(1); // negative stride -> copied
+    close(&af.matmul(&b).to_vec(), &naive_matmul(&af.to_vec(), &b.to_vec(), 17, 25, 11));
+    let row = big.slice(&[Sl::r(7, 8), Sl::r(0, 25)]); // 1x25
+    close(&row.matmul(&b).to_vec(), &naive_matmul(&row.to_vec(), &b.to_vec(), 1, 25, 11));
+    let f = Array::<f32>::linspace(-1.0, 1.0, 30 * 20).reshape(&[30, 20]);
+    let g = f.t().matmul(&f); // 20x20 via TRANS
+    let fv: Vec<f64> = f.to_vec().iter().map(|&x| x as f64).collect();
+    let ftv: Vec<f64> = f.t().to_vec().iter().map(|&x| x as f64).collect();
+    let w = naive_matmul(&ftv, &fv, 20, 30, 20);
+    for (x, y) in g.to_vec().iter().zip(&w) {
+        assert!((*x as f64 - y).abs() < 1e-4);
+    }
+}

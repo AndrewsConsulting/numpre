@@ -42,4 +42,19 @@ Output: printed table + `stress/report.md` + `stress/results.json`.
 - On all cores it was ahead on most non-matmul workloads.
 - Peak memory for the whole suite: NumPy 465 MB, numri 384 MB.
 
-Run it on your Mac to get your own numbers; Apple Accelerate will make NumPy's matmul even stronger there.
+## Measured on Apple M4 (macOS 26.6, 10 threads, NumPy 2.5.2 + Accelerate), `--quick`, before Accelerate support in numri
+- Correctness: max relative logit error 6.9e-7, 100% top-1 agreement.
+- Peak memory: NumPy 561 MB, numri 475 MB.
+- On 1 core, numri was faster on 14 of 25 workloads:
+  - small arrays 2.4×; views 1.8×;
+  - fused `a*b+c` 1.4–1.9×;
+  - `exp(sqrt)` 1.3–1.4×;
+  - sum 1.1–1.8×.
+- On all cores numri was faster on:
+  - `exp(sqrt)` 3–4.5×;
+  - sums 3.3–4.4×;
+  - `m + m.T` 3.5×.
+- numri lost on matmul (0.02–0.13×) and so on the transformer (0.06–0.43×). NumPy's matmul runs on the M4's matrix units through Accelerate; numri's was plain Rust.
+- On all cores, numri was slower than on 1 core for ~1M-element elementwise ops (thread start-up cost).
+
+Fixes made in response (next run will show their effect): numri now calls Accelerate for f32/f64 matmul on macOS. The parallel threshold went from 32K to 512K elements, and broadcast inner loops hoist constant operands.

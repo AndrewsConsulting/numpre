@@ -12,6 +12,7 @@
 //! ```
 
 pub mod array;
+mod blas;
 pub mod element;
 mod kernel;
 mod linalg;
@@ -20,5 +21,11 @@ mod reduce;
 pub mod storage;
 
 pub use array::{Array, Sl};
+
+/// True when matmul dispatches f32/f64 to a BLAS library (Accelerate on macOS,
+/// or the `blas` feature elsewhere). Set `NUMRI_NO_BLAS=1` to force pure Rust.
+pub fn blas_enabled() -> bool {
+    blas::ENABLED && std::env::var_os("NUMRI_NO_BLAS").is_none()
+}
 pub use element::{Element, Float};
 pub use storage::{pool_stats, reset_pool_stats, trim_pool, PoolStats, Storage};

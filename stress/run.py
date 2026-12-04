@@ -97,7 +97,7 @@ def main():
 
     hw = f"{platform.platform()} | {platform.processor() or platform.machine()} | numri threads {info(nr, 'threads')}"
     md = [f"# numri vs NumPy stress report{' (quick)' if QUICK else ''}", "",
-          f"- Machine: {hw}", f"- NumPy: {info(npres, 'version')}",
+          f"- Machine: {hw}", f"- NumPy: {info(npres, 'version')}", f"- numri matmul backend: {info(nr, 'matmul_backend')} (NUMRI_NO_BLAS=1 forces pure Rust)",
           f"- Transformer: {params / 1e6:.1f}M params, T={c['t']}, D={c['d']}, layers={c['layers']}, heads={c['h']}/{c['kv']} KV, vocab={c['vocab']} (float32)",
           f"- **Correctness:** numri vs NumPy logits max rel err = {rel:.2e}, top-1 agreement = {agree:.0%}",
           f"- Peak memory (whole suite): NumPy {info(npres, 'peak_rss_mb')} MB, numri {info(nr, 'peak_rss_mb')} MB", "",

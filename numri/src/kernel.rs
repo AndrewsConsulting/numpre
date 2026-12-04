@@ -13,8 +13,10 @@
 
 use rayon::prelude::*;
 
-pub(crate) const PAR_MIN: usize = 1 << 15;
-const CHUNK: usize = 1 << 14;
+/// Below this many elements, run on the calling thread. Measured on an M4:
+/// waking 10 threads cost more than it saved for ~1M-element f32 ops.
+pub(crate) const PAR_MIN: usize = 1 << 19;
+const CHUNK: usize = 1 << 16;
 
 pub(crate) struct SendPtr<T>(pub *const T);
 impl<T> Clone for SendPtr<T> { fn clone(&self) -> Self { *self } }
@@ -83,6 +85,17 @@ unsafe fn inner<T: Copy, O, const N: usize, F: Fn([T; N]) -> O>(
     if s.iter().all(|&x| x == 1) {
         for j in 0..n {
             out.add(j).write(f(std::array::from_fn(|k| *p[k].add(j))));
+        }
+    } else if N == 2 && s[0] == 1 && s[1] == 0 {
+        // broadcast: second operand is constant along this row (hoisted, vectorisable)
+        let b = *p[1];
+        for j in 0..n {
+            out.add(j).write(f(std::array::from_fn(|k| if k == 0 { *p[0].add(j) } else { b })));
+        }
+    } else if N == 2 && s[0] == 0 && s[1] == 1 {
+        let a = *p[0];
+        for j in 0..n {
+            out.add(j).write(f(std::array::from_fn(|k| if k == 0 { a } else { *p[1].add(j) })));
         }
     } else {
         for j in 0..n {

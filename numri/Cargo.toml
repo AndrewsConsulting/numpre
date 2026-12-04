@@ -11,3 +11,7 @@ rayon = "1"
 
 [dev-dependencies]
 libc = "0.2"
+
+[features]
+# Link a system CBLAS (libblas) for f32/f64 matmul. On macOS Accelerate is always used.
+blas = []

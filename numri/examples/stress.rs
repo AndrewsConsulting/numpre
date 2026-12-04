@@ -156,6 +156,8 @@ fn main() {
     let run = |n: &str| only.as_deref().map(|o| n.starts_with(o)).unwrap_or(true);
     let reps = if quick { 2 } else { 5 };
     println!("{{\"lib\":\"numri\",\"info\":\"threads\",\"value\":{}}}", rayon::current_num_threads());
+    let backend = if numri::blas_enabled() { if cfg!(target_os = "macos") { "Apple Accelerate" } else { "system BLAS" } } else { "pure Rust" };
+    println!("{{\"lib\":\"numri\",\"info\":\"matmul_backend\",\"value\":\"{backend}\"}}");
 
     if run("transformer") {
         let (c, w, tokens) = load(&dir);

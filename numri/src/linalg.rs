@@ -31,6 +31,9 @@ impl<T: Element> Array<T> {
         let (m, k) = (self.shape[0], self.shape[1]);
         let (k2, n) = (other.shape[0], other.shape[1]);
         assert_eq!(k, k2, "matmul shape mismatch {:?} x {:?}", self.shape, other.shape);
+        if let Some(c) = crate::blas::gemm(self, other) {
+            return c;
+        }
         let b = other.contiguous();
         let bs = SendPtr(b.as_slice().unwrap().as_ptr());
         let (sa0, sa1) = (self.strides[0], self.strides[1]);
