@@ -380,14 +380,21 @@ impl<T: Element> Array<T> {
 }
 
 impl<T: Float> Array<T> {
+    /// On macOS: Apple Accelerate vForce (f32/f64, contiguous), parallel chunks.
     pub fn sqrt(&self) -> Self {
-        self.map(|x| x.sqrt())
+        crate::accel::apply(crate::accel::Fun::Sqrt, self).unwrap_or_else(|| self.map(|x| x.sqrt()))
     }
+    /// On macOS: Apple Accelerate vForce (f32/f64, contiguous), parallel chunks.
     pub fn exp(&self) -> Self {
-        self.map(|x| x.exp())
+        crate::accel::apply(crate::accel::Fun::Exp, self).unwrap_or_else(|| self.map(|x| x.exp()))
     }
+    /// On macOS: Apple Accelerate vForce (f32/f64, contiguous), parallel chunks.
     pub fn ln(&self) -> Self {
-        self.map(|x| x.ln())
+        crate::accel::apply(crate::accel::Fun::Ln, self).unwrap_or_else(|| self.map(|x| x.ln()))
+    }
+    /// On macOS: Apple Accelerate vForce (f32/f64, contiguous), parallel chunks.
+    pub fn tanh(&self) -> Self {
+        crate::accel::apply(crate::accel::Fun::Tanh, self).unwrap_or_else(|| self.map(|x| x.tanh()))
     }
     pub fn abs(&self) -> Self {
         self.map(|x| x.abs())

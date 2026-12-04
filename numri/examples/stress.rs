@@ -158,6 +158,8 @@ fn main() {
     println!("{{\"lib\":\"numri\",\"info\":\"threads\",\"value\":{}}}", rayon::current_num_threads());
     let backend = if numri::blas_enabled() { if cfg!(target_os = "macos") { "Apple Accelerate" } else { "system BLAS" } } else { "pure Rust" };
     println!("{{\"lib\":\"numri\",\"info\":\"matmul_backend\",\"value\":\"{backend}\"}}");
+    let math = if numri::accel_enabled() { "Apple Accelerate vForce" } else { "portable Rust" };
+    println!("{{\"lib\":\"numri\",\"info\":\"math_backend\",\"value\":\"{math}\"}}");
 
     if run("transformer") {
         let (c, w, tokens) = load(&dir);
@@ -191,6 +193,8 @@ fn main() {
             emit(&format!("elementwise a*b+c n={n} (operators)"), best(reps, || { std::hint::black_box((&a * &b) + &cc); }), "");
             emit(&format!("elementwise a*b+c n={n} (fused)"), best(reps, || { std::hint::black_box(A::zip3_with(&a, &b, &cc, |x, y, z| x * y + z)); }), "");
             emit(&format!("elementwise exp(sqrt(a))*2 n={n}"), best(reps, || { std::hint::black_box(a.map(|x| x.sqrt().exp() * 2.0)); }), "");
+            emit(&format!("math exp(a) n={n}"), best(reps, || { std::hint::black_box(a.exp()); }), "");
+            emit(&format!("math tanh(a) n={n}"), best(reps, || { std::hint::black_box(a.tanh()); }), "");
         }
     }
     if run("small") {

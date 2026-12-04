@@ -20,6 +20,7 @@ Output: printed table + `stress/report.md` + `stress/results.json`.
 | reductions | sum / max over all elements, down columns, along rows |
 | broadcasting | outer product, row broadcast, `m + m.T` (strided read) |
 | views | 100k slice / transpose / reshape (should allocate nothing) |
+| math | `exp(a)`, `tanh(a)` as library calls (Accelerate vForce on Mac) |
 | matmul | 256²–2048² and 1×4096 matrix–vector |
 | memory | hot-loop temporaries: system allocations vs pool reuse; peak RSS |
 

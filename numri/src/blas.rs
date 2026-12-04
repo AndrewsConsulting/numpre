@@ -18,6 +18,11 @@ use crate::element::Element;
 
 pub(crate) const ENABLED: bool = cfg!(any(target_os = "macos", feature = "blas"));
 
+pub(crate) fn active() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| ENABLED && std::env::var_os("NUMRI_NO_BLAS").is_none())
+}
+
 const ROW_MAJOR: c_int = 101;
 const NO_TRANS: c_int = 111;
 const TRANS: c_int = 112;
@@ -56,7 +61,7 @@ fn layout<T: Element>(a: &Array<T>) -> (Array<T>, c_int, c_int) {
 /// C = A·B through CBLAS. Returns None for element types BLAS doesn't cover
 /// or sizes beyond its 32-bit indices.
 pub(crate) fn gemm<T: Element>(a: &Array<T>, b: &Array<T>) -> Option<Array<T>> {
-    if !ENABLED || std::env::var_os("NUMRI_NO_BLAS").is_some() {
+    if !active() {
         return None;
     }
     let is_f32 = TypeId::of::<T>() == TypeId::of::<f32>();

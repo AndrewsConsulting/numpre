@@ -211,3 +211,29 @@ fn matmul_strided_views_all_layouts() {
         assert!((*x as f64 - y).abs() < 1e-4);
     }
 }
+
+#[test]
+fn transcendental_functions_match_rust() {
+    // Runs through Accelerate vForce on macOS (or the shim with --features vforce-shim),
+    // portable Rust elsewhere. Large size exercises the parallel chunk path.
+    let n = 1_000_003;
+    let x = Array::<f64>::linspace(0.001, 5.0, n);
+    let xf = Array::<f32>::linspace(0.001, 5.0, n);
+    let check = |got: Vec<f64>, f: fn(f64) -> f64, tol: f64| {
+        for i in [0usize, 1, 32_767, 32_768, 500_000, n - 1] {
+            let want = f(0.001 + (5.0 - 0.001) * i as f64 / (n - 1) as f64);
+            assert!((got[i] - want).abs() <= tol * (1.0 + want.abs()), "i={i} got {} want {want}", got[i]);
+        }
+    };
+    check(x.exp().to_vec(), f64::exp, 1e-12);
+    check(x.ln().to_vec(), f64::ln, 1e-12);
+    check(x.sqrt().to_vec(), f64::sqrt, 1e-12);
+    check(x.tanh().to_vec(), f64::tanh, 1e-12);
+    let up = |a: Array<f32>| a.to_vec().iter().map(|&v| v as f64).collect::<Vec<_>>();
+    check(up(xf.exp()), f64::exp, 1e-5);
+    check(up(xf.ln()), f64::ln, 1e-5);
+    // non-contiguous input falls back to Rust and must still be right
+    let m = x.slice(&[Sl::step(0, None, 3)]);
+    assert!((m.exp().get(&[2]) - (m.get(&[2])).exp()).abs() < 1e-12);
+    assert_eq!(Array::<f64>::zeros(&[0]).exp().size(), 0);
+}

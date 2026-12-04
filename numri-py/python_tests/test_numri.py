@@ -50,3 +50,11 @@ def test_buffer_lifetime():
     a = numri.asarray(np.arange(1000, dtype=np.float64))
     import gc; gc.collect()              # source array has no Python ref left
     assert a.sum() == 499500.0           # buffer kept alive by numri
+
+
+def test_math_functions():
+    x = np.linspace(0.01, 4.0, 200_001)
+    a = numri.asarray(x)
+    for name, ref in (("exp", np.exp), ("log", np.log), ("sqrt", np.sqrt), ("tanh", np.tanh)):
+        np.testing.assert_allclose(np.asarray(getattr(a, name)()), ref(x), rtol=1e-12)
+    assert isinstance(numri.backends(), tuple)

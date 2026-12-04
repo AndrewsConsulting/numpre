@@ -102,6 +102,8 @@ def main():
             a, b, cc = (np.linspace(lo, lo + 1, n, dtype=F) for lo in (0, 1, 2))
             emit(f"elementwise a*b+c n={n} (operators)", best(reps, lambda: a * b + cc))
             emit(f"elementwise exp(sqrt(a))*2 n={n}", best(reps, lambda: np.exp(np.sqrt(a)) * F(2)))
+            emit(f"math exp(a) n={n}", best(reps, lambda: np.exp(a)))
+            emit(f"math tanh(a) n={n}", best(reps, lambda: np.tanh(a)))
     if run("small"):
         x = np.linspace(0, 1, 64, dtype=F)
         emit("small arrays: 100k x ((x*2+1).sum()) on 64 elems", best(min(reps, 3), lambda: sum(float((x * F(2) + F(1)).sum()) for _ in range(100_000))))

@@ -122,6 +122,23 @@ impl NdArray {
             }
         }
     }
+    /// exp / log / sqrt / tanh: Apple Accelerate vForce on macOS, multi-core.
+    fn exp(&self, py: Python<'_>) -> NdArray {
+        let a = self.a.clone();
+        wrap(py.detach(move || a.exp()))
+    }
+    fn log(&self, py: Python<'_>) -> NdArray {
+        let a = self.a.clone();
+        wrap(py.detach(move || a.ln()))
+    }
+    fn sqrt(&self, py: Python<'_>) -> NdArray {
+        let a = self.a.clone();
+        wrap(py.detach(move || a.sqrt()))
+    }
+    fn tanh(&self, py: Python<'_>) -> NdArray {
+        let a = self.a.clone();
+        wrap(py.detach(move || a.tanh()))
+    }
     fn mean(&self) -> f64 {
         self.a.mean()
     }
@@ -263,6 +280,11 @@ fn pool_stats() -> (usize, usize, usize) {
     let s = ::numri::pool_stats();
     (s.fresh_allocs, s.reused, s.fresh_bytes)
 }
+/// Which Apple/BLAS accelerations are active: (matmul_blas, vforce_math).
+#[pyfunction]
+fn backends() -> (bool, bool) {
+    (::numri::blas_enabled(), ::numri::accel_enabled())
+}
 #[pyfunction]
 fn reset_pool_stats() {
     ::numri::reset_pool_stats()
@@ -280,6 +302,7 @@ fn numri(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(linspace, m)?,
         wrap_pyfunction!(pool_stats, m)?,
         wrap_pyfunction!(reset_pool_stats, m)?,
+        wrap_pyfunction!(backends, m)?,
     ] {
         m.add_function(f)?;
     }

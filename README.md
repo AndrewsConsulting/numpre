@@ -56,6 +56,23 @@ Takeaways:
 - Areas where numri is weaker: transposed elementwise ops (needs tiled iteration) and GEMM (~2.5× slower than OpenBLAS).
 - From Python, `numri.asarray` on an 80 MB NumPy array takes ~6 µs because nothing is copied.
 
+## Apple Silicon advantage (automatic on any Mac)
+Nothing to configure: on macOS, numri switches these on by itself.
+
+| Feature | What it does | Turn off to compare |
+|---|---|---|
+| **Accelerate GEMM** | f32/f64 `matmul` runs on Apple's BLAS, which uses the M-series matrix units. Sliced and transposed views are passed without copying | `NUMRI_NO_BLAS=1` |
+| **Accelerate vForce math** | `exp`, `ln`, `sqrt`, `tanh` use Apple's tuned NEON routines, split across all cores | `NUMRI_NO_ACCEL=1` |
+| **ARM-native min/max** | reductions compile to single FMAXNM/FMINNM vector instructions | — |
+| **Unified memory + zero-copy** | NumPy ↔ numri share one buffer, with no copies in either direction | — |
+
+Check from Rust with `numri::blas_enabled()` / `numri::accel_enabled()`, or from Python with `numri.backends()`.
+
+Measured on an M4 (10 threads, `stress/run.py --quick`, after enabling Accelerate GEMM):
+- numri was faster than NumPy on 17 of 25 workloads on 1 core.
+- With all cores: transformer prefill 1.01×, decode-shaped 1.21×, `exp(sqrt)` 6–8×, outer-product broadcast 7.2×.
+- Outputs matched NumPy to 5.8e-7.
+
 ## Landscape — be honest about what already exists
 - **Rust arrays:** `ndarray`, `nalgebra`, `faer` (fast linear algebra), `rust-numpy` (PyO3 ↔ NumPy bridge).
 - **Rust ML/tensors with GPU support:** `candle`, `burn` / CubeCL.

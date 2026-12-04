@@ -11,6 +11,7 @@
 //! assert!(col.shares_memory(&a));
 //! ```
 
+mod accel;
 pub mod array;
 mod blas;
 pub mod element;
@@ -25,7 +26,17 @@ pub use array::{Array, Sl};
 /// True when matmul dispatches f32/f64 to a BLAS library (Accelerate on macOS,
 /// or the `blas` feature elsewhere). Set `NUMRI_NO_BLAS=1` to force pure Rust.
 pub fn blas_enabled() -> bool {
-    blas::ENABLED && std::env::var_os("NUMRI_NO_BLAS").is_none()
+    blas_active()
+}
+
+/// True when exp/ln/sqrt/tanh use Apple Accelerate vForce (macOS default;
+/// `NUMRI_NO_ACCEL=1` disables it).
+pub fn accel_enabled() -> bool {
+    accel::active()
+}
+
+fn blas_active() -> bool {
+    blas::active()
 }
 pub use element::{Element, Float};
 pub use storage::{pool_stats, reset_pool_stats, trim_pool, PoolStats, Storage};

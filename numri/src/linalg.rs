@@ -100,7 +100,7 @@ impl<T: Element> Array<T> {
             }
         };
         let tiles = bands * panels;
-        if m * n * k >= 1 << 16 && tiles > 1 {
+        if m * n * k >= 1 << 16 && tiles > 1 && rayon::current_num_threads() > 1 {
             (0..tiles).into_par_iter().for_each(tile);
         } else {
             (0..tiles).for_each(tile);

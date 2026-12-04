@@ -18,6 +18,14 @@ use rayon::prelude::*;
 pub(crate) const PAR_MIN: usize = 1 << 19;
 const CHUNK: usize = 1 << 16;
 
+/// Use rayon only when it can help: enough work AND more than one thread.
+/// With a single thread, dispatching to rayon would just hand the job to a
+/// worker and block the caller (a context switch per op for no gain).
+#[inline]
+pub(crate) fn par_ok(total: usize) -> bool {
+    total >= PAR_MIN && rayon::current_num_threads() > 1
+}
+
 pub(crate) struct SendPtr<T>(pub *const T);
 impl<T> Clone for SendPtr<T> { fn clone(&self) -> Self { *self } }
 impl<T> Copy for SendPtr<T> {}
@@ -151,7 +159,7 @@ pub(crate) unsafe fn run<T: Copy + Send + Sync, O: Send, const N: usize, F>(
         inner(o.0.add(r * n_in + start), len, row_ptrs(r, start), is, f);
     };
 
-    if total < PAR_MIN {
+    if !par_ok(total) {
         for r in 0..rows {
             do_seg(r, 0, n_in);
         }

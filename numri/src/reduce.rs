@@ -4,7 +4,7 @@ use rayon::prelude::*;
 
 use crate::array::Array;
 use crate::element::Element;
-use crate::kernel::{c_strides, coalesce, SendPtr, PAR_MIN};
+use crate::kernel::{c_strides, coalesce, par_ok, SendPtr};
 
 /// Sum `n` elements at stride `s`. Unit-stride path uses 8 independent
 /// accumulators so the compiler can vectorise despite FP non-associativity.
@@ -38,12 +38,12 @@ unsafe fn sum_run<T: Element>(p: *const T, n: usize, s: isize) -> T {
 
 #[inline]
 unsafe fn fold_run<T: Element>(p: *const T, n: usize, s: isize, init: T, f: impl Fn(T, T) -> T) -> T {
-    if s == 1 && n >= 8 {
+    if s == 1 && n >= 16 {
         let sl = std::slice::from_raw_parts(p, n);
-        let mut acc = [init; 8];
-        let mut it = sl.chunks_exact(8);
+        let mut acc = [init; 16];
+        let mut it = sl.chunks_exact(16);
         for c in &mut it {
-            for k in 0..8 {
+            for k in 0..16 {
                 acc[k] = f(acc[k], c[k]);
             }
         }
@@ -65,7 +65,7 @@ unsafe fn fold_run<T: Element>(p: *const T, n: usize, s: isize, init: T, f: impl
 
 impl<T: Element> Array<T> {
     /// Reduce every element: `run(ptr, len, stride)` reduces one 1-D segment,
-    /// `combine` merges partials. Parallel above `PAR_MIN` elements.
+    /// `combine` merges partials. Parallel above `PAR_MIN` elements (and only with >1 thread).
     fn reduce_all(&self, id: T, run: impl Fn(*const T, usize, isize) -> T + Sync, combine: impl Fn(T, T) -> T + Sync + Send) -> T {
         let total = self.size();
         if total == 0 {
@@ -88,7 +88,7 @@ impl<T: Element> Array<T> {
             unsafe { b.0.offset(off) }
         };
         let s = st[nd - 1];
-        if total < PAR_MIN {
+        if !par_ok(total) {
             (0..rows).fold(id, |acc, r| combine(acc, run(row_ptr(r), n_in, s)))
         } else if rows >= 4 * rayon::current_num_threads() {
             (0..rows).into_par_iter().map(|r| run(row_ptr(r), n_in, s)).reduce(|| id, &combine)
@@ -116,13 +116,13 @@ impl<T: Element> Array<T> {
         assert!(self.size() > 0, "max of empty array");
         let first = self.base_ptr();
         let id = unsafe { *first };
-        let f = |a: T, b: T| if b > a { b } else { a };
+        let f = |a: T, b: T| a.maxv(b);
         self.reduce_all(id, move |p, n, s| unsafe { fold_run(p, n, s, *p, f) }, f)
     }
     pub fn min(&self) -> T {
         assert!(self.size() > 0, "min of empty array");
         let id = unsafe { *self.base_ptr() };
-        let f = |a: T, b: T| if b < a { b } else { a };
+        let f = |a: T, b: T| a.minv(b);
         self.reduce_all(id, move |p, n, s| unsafe { fold_run(p, n, s, *p, f) }, f)
     }
 
@@ -167,7 +167,7 @@ impl<T: Element> Array<T> {
                 let b = base;
                 *dst = run(unsafe { b.0.offset(off) }, n, s);
             };
-            if m * n >= PAR_MIN {
+            if par_ok(m * n) {
                 o.par_iter_mut().enumerate().for_each(job);
             } else {
                 o.iter_mut().enumerate().for_each(job);
@@ -191,7 +191,7 @@ impl<T: Element> Array<T> {
                         }
                     }
                 };
-                if m * n >= PAR_MIN {
+                if par_ok(m * n) {
                     o.par_chunks_mut(4096).enumerate().for_each(job);
                 } else {
                     o.chunks_mut(4096).enumerate().for_each(job);
@@ -210,12 +210,12 @@ impl<T: Element> Array<T> {
     }
     pub fn max_axis(&self, axis: usize) -> Array<T> {
         assert!(self.shape[axis] > 0, "max of empty axis");
-        let f = |a: T, b: T| if b > a { b } else { a };
+        let f = |a: T, b: T| a.maxv(b);
         self.reduce_axis(axis, move |p, n, s| unsafe { fold_run(p, n, s, *p, f) }, f)
     }
     pub fn min_axis(&self, axis: usize) -> Array<T> {
         assert!(self.shape[axis] > 0, "min of empty axis");
-        let f = |a: T, b: T| if b < a { b } else { a };
+        let f = |a: T, b: T| a.minv(b);
         self.reduce_axis(axis, move |p, n, s| unsafe { fold_run(p, n, s, *p, f) }, f)
     }
 
