@@ -75,10 +75,28 @@ Times are in milliseconds, best of several runs. Speed-up is NumPy time ÷ numpr
 - The test machine is a fanless MacBook Air, so 1-core times vary between runs as it heats up. The full run (`python3 stress/run.py`) uses larger sizes and is steadier than `--quick`.
 - The maths speed-ups are specific to macOS (Apple Accelerate). On Linux and Intel, NumPy's SIMD `exp`/`tanh` beat numpre's portable fallback.
 
+## pretensor vs PyTorch on Apple M4: 4 December 2026 ([raw data](benchmarks/pretensor-m4-2026-12-04/))
+The same small CNN in both libraries (conv 16 → pool → conv 32 → pool → linear) on 1×28×28 images. Both get identical weights and the same batch.
+
+- **Correctness:** logits, loss and all six parameter gradients matched PyTorch 2.15.0 (max relative error 1.6e-6).
+- **Machine:** the same MacBook Air M4. pretensor uses Apple Accelerate; PyTorch runs **on the CPU** (not its MPS GPU backend).
+- **Command:** `python3 pretensor/tests/torch_compare.py` (add `RAYON_NUM_THREADS=4` to match PyTorch's 4 threads).
+
+| Run | Batch | Threads (PyTorch / pretensor) | Train step, PyTorch ms | Train step, pretensor ms | Train speed-up | Inference, PyTorch ms | Inference, pretensor ms | Inference speed-up |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| matched threads | 64 | 4 / 4 | 11.34 | 9.04 | **1.25×** | 2.84 | 3.34 | 0.85× |
+| default threads | 64 | 4 / 10 | 11.38 | 8.06 | 1.41× | 2.82 | 3.11 | 0.91× |
+| default threads | 128 | 4 / 10 | 21.61 | 19.24 | 1.12× | 5.17 | 7.27 | 0.71× |
+
+What this shows, and what it doesn't:
+- With the same number of threads, pretensor's training step (forward + backward + SGD) was 1.25× faster than PyTorch's on the CPU.
+- Inference is slower in every run (0.71–0.91×), and the training lead shrinks at batch 128.
+- Each figure comes from a single run on a fanless laptop. PyTorch's MPS GPU backend was not compared.
+
 ## Reproduce
 ```bash
 git clone https://github.com/AndrewsConsulting/numpre && cd numpre
 pip3 install numpy matplotlib
 python3 stress/run.py --quick        # or the full run: python3 stress/run.py
 ```
-This prints the report and writes `stress/report.md` and `stress/results.json`. To add a run here, save its numbers in a new dated folder with the same CSV columns, then draw the charts with `python3 benchmarks/plot.py benchmarks/<folder>`. Results from other Macs, Linux machines and GPUs are welcome as pull requests.
+This prints the report and writes `stress/report.md` and `stress/results.json`. To add a run here, save its numbers in a new dated folder with the same CSV columns, then draw the charts with `python3 benchmarks/plot.py benchmarks/<folder>`. For pretensor, run `python3 pretensor/tests/torch_compare.py`. Results from other Macs, Linux machines and GPUs are welcome as pull requests.

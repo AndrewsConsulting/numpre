@@ -1,0 +1,4 @@
+run,batch,pytorch_threads,pretensor_threads,pytorch_train_ms,pretensor_train_ms,train_speedup,pytorch_infer_ms,pretensor_infer_ms,infer_speedup
+default threads,64,4,10,11.38,8.06,1.41,2.82,3.11,0.91
+matched threads,64,4,4,11.34,9.04,1.25,2.84,3.34,0.85
+default threads,128,4,10,21.61,19.24,1.12,5.17,7.27,0.71

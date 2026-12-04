@@ -42,17 +42,19 @@ batch in both libraries:
 
 `tests/grad.rs` also checks every op against finite differences.
 
-## Speed (batch 64, 1×28×28, small CNN; ms per step, lower is better)
-Measured on a 2-core Linux cloud VM **without Accelerate**, against PyTorch 2.15 on CPU:
+## Speed (small CNN, 1×28×28 images; ms per step, lower is better)
+**MacBook Air M4**, pretensor with Apple Accelerate vs PyTorch 2.15.0 **on the CPU**, both on 4 threads:
 
 | | PyTorch | pretensor | |
 |---|---:|---:|---:|
-| train step (forward + backward + SGD) | 6.81 | 19.52 | 0.35× |
-| inference | 3.71 | 8.09 | 0.46× |
+| train step, batch 64 (forward + backward + SGD) | 11.34 | 9.04 | **1.25×** |
+| inference, batch 64 | 2.84 | 3.34 | 0.85× |
 
-PyTorch's CPU convolutions use oneDNN, which is heavily tuned. On a Mac,
-pretensor's matrix multiplies use Accelerate, so the gap should narrow; run
-`python3 pretensor/tests/torch_compare.py` there to measure it.
+- These are single runs on a fanless laptop. At batch 128 the training lead was 1.12×, and inference was 0.71×.
+- PyTorch's MPS GPU backend was not compared.
+- Full table: [BENCHMARKS.md](../BENCHMARKS.md).
+
+On a 2-core Linux VM without Accelerate, pretensor was slower: 0.35× for training and 0.46× for inference against PyTorch's oneDNN kernels.
 
 ## Train
 ```bash
