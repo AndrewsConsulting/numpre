@@ -1,0 +1,9 @@
+[package]
+name = "numri"
+version = "0.1.0"
+edition = "2021"
+description = "NumPy-style n-dimensional arrays in Rust: strided zero-copy views, pooled 64-byte-aligned memory, fused broadcast kernels."
+license = "MIT"
+
+[dependencies]
+rayon = "1"
