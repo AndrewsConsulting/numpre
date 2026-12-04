@@ -37,13 +37,17 @@ Nothing to configure: on macOS, numpre switches these on by itself.
 Check from Rust with `numpre::blas_enabled()` / `numpre::accel_enabled()`, or from Python with `numpre.backends()`.
 
 ## Benchmarks — measured on Apple M4
+**Full results, charts and raw data: [BENCHMARKS.md](BENCHMARKS.md).**
+
+![numpre speed-up over NumPy, Apple M4](benchmarks/m4-2026-12-04/speedups.svg)
+
 MacBook Air M4, 10 threads, macOS 26.6, NumPy 2.5.2 using Accelerate, float32.
 Command: `python3 stress/run.py --quick`. Best of N runs; speed-up = NumPy time ÷ numpre time (higher is better for numpre).
 Raw output is reproducible with the command above.
 
 - **Correctness:** a 19.7M-parameter transformer gave identical outputs in both libraries (max relative error 5.8e-7, 100% top-1 agreement).
 - **Peak memory** for the whole suite: numpre 480 MB, NumPy 561 MB.
-- numpre was more than 5% faster on **17 of 31 workloads on 1 core** and on **27 of 31 with all cores**. On all cores the four exceptions are within 6% of NumPy: the three matmul sizes (0.94–0.97×, both libraries use Accelerate) and the full-sequence transformer (0.99×, dominated by matmul).
+- numpre was at least 5% faster (speed-up ≥ 1.05×) on **17 of 31 workloads on 1 core** and on **27 of 31 with all cores**. On all cores the four exceptions are within 6% of NumPy: the three matmul sizes (0.94–0.97×, both libraries use Accelerate) and the full-sequence transformer (0.99×, dominated by matmul).
 
 | Workload | NumPy ms | numpre ms, all cores | speed-up, all cores | speed-up, 1 core |
 |---|---:|---:|---:|---:|

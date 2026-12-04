@@ -1,0 +1,32 @@
+workload,group,numpy_ms,numpre_all_ms,numpre_1core_ms,speedup_all,speedup_1core
+"transformer prefill (T tokens, full model)",transformer,12.137,12.246,13.780,0.99,0.88
+"transformer decode-shaped (16 tokens, matvec)",transformer,20.087,17.054,17.920,1.18,1.12
+elementwise a*b+c n=10000 (operators),elementwise,0.005,0.005,0.006,1.17,0.92
+elementwise a*b+c n=10000 (fused),elementwise,0.005,0.003,0.005,1.86,1.15
+elementwise exp(sqrt(a))*2 n=10000,elementwise,0.030,0.021,0.029,1.44,1.04
+math exp(a) n=10000,math,0.025,0.007,0.009,3.53,2.63
+math tanh(a) n=10000,math,0.015,0.011,0.015,1.30,0.95
+elementwise a*b+c n=1000000 (operators),elementwise,0.351,0.170,0.490,2.06,0.72
+elementwise a*b+c n=1000000 (fused),elementwise,0.351,0.101,0.358,3.50,0.98
+elementwise exp(sqrt(a))*2 n=1000000,elementwise,2.776,0.450,2.833,6.16,0.98
+math exp(a) n=1000000,math,2.402,0.132,0.919,18.23,2.61
+math tanh(a) n=1000000,math,1.291,0.197,1.516,6.56,0.85
+elementwise a*b+c n=10000000 (operators),elementwise,4.386,3.068,5.152,1.43,0.85
+elementwise a*b+c n=10000000 (fused),elementwise,4.386,1.775,3.436,2.47,1.28
+elementwise exp(sqrt(a))*2 n=10000000,elementwise,28.120,3.515,23.754,8.00,1.18
+math exp(a) n=10000000,math,24.005,1.382,7.820,17.37,3.07
+math tanh(a) n=10000000,math,12.904,1.976,11.190,6.53,1.15
+small arrays: 100k x ((x*2+1).sum()) on 64 elems,overhead,201.960,82.281,84.751,2.45,2.38
+sum all 2048x2048,reduction,1.375,0.287,0.585,4.79,2.35
+sum axis0 2048x2048,reduction,0.657,0.503,0.510,1.30,1.29
+sum axis1 2048x2048,reduction,0.890,0.258,0.502,3.45,1.77
+max axis1 2048x2048,reduction,0.704,0.253,0.818,2.79,0.86
+broadcast outer col*row 2048x2048,broadcast,1.323,0.204,0.369,6.48,3.59
+broadcast m - row 2048x2048,broadcast,1.152,0.542,0.615,2.13,1.87
+transpose add m + m.T 2048x2048,broadcast,10.574,3.507,10.046,3.02,1.05
+views: 100k slice+transpose+reshape,views,44.133,24.855,25.059,1.78,1.76
+matmul 256x256,matmul,0.042,0.044,0.044,0.94,0.94
+matmul 512x512,matmul,0.285,0.296,0.298,0.96,0.96
+matmul 1024x1024,matmul,2.179,2.251,2.193,0.97,0.99
+matvec 1x4096 @ 4096x4096,matmul,1.857,1.435,1.140,1.29,1.63
+hot loop 200x (x*2+1).sum() on 1M,memory,89.156,68.941,150.065,1.29,0.59

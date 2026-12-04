@@ -1,0 +1,19 @@
+run,workload,speedup_all,speedup_1core
+1. Pure Rust (before Accelerate),"transformer prefill (T tokens, full model)",0.14,0.06
+1. Pure Rust (before Accelerate),"transformer decode-shaped (16 tokens, matvec)",0.43,0.16
+1. Pure Rust (before Accelerate),matmul 1024x1024,0.13,0.02
+1. Pure Rust (before Accelerate),max axis1 2048x2048,1.58,0.46
+1. Pure Rust (before Accelerate),hot loop 200x (x*2+1).sum() on 1M,0.93,0.38
+1. Pure Rust (before Accelerate),elementwise exp(sqrt(a))*2 n=10000000,4.52,1.39
+2. + Accelerate matmul,"transformer prefill (T tokens, full model)",1.01,0.91
+2. + Accelerate matmul,"transformer decode-shaped (16 tokens, matvec)",1.21,1.18
+2. + Accelerate matmul,matmul 1024x1024,0.96,0.84
+2. + Accelerate matmul,max axis1 2048x2048,1.74,0.52
+2. + Accelerate matmul,hot loop 200x (x*2+1).sum() on 1M,0.85,0.37
+2. + Accelerate matmul,elementwise exp(sqrt(a))*2 n=10000000,7.97,1.45
+"3. + vForce math, ARM min/max","transformer prefill (T tokens, full model)",0.99,0.88
+"3. + vForce math, ARM min/max","transformer decode-shaped (16 tokens, matvec)",1.18,1.12
+"3. + vForce math, ARM min/max",matmul 1024x1024,0.97,0.99
+"3. + vForce math, ARM min/max",max axis1 2048x2048,2.79,0.86
+"3. + vForce math, ARM min/max",hot loop 200x (x*2+1).sum() on 1M,1.29,0.59
+"3. + vForce math, ARM min/max",elementwise exp(sqrt(a))*2 n=10000000,8.0,1.18

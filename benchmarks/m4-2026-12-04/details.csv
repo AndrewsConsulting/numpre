@@ -1,0 +1,13 @@
+metric,value
+machine,"MacBook Air, Apple M4, macOS 26.6.2 (arm64), 10 threads"
+numpy,NumPy 2.5.2 (Apple Accelerate)
+numpre_matmul,Apple Accelerate
+numpre_math,Apple Accelerate vForce
+model,"19.7M-parameter transformer, T=128, D=512, 4 layers, 8 heads / 2 KV heads, vocab 8192, float32"
+max_rel_err,5.77e-07
+top1_agree_pct,100
+peak_mb_numpy,560.5
+peak_mb_numpre,480.4
+prefill_fresh_allocs,0
+prefill_reused,327
+command,python3 stress/run.py --quick
