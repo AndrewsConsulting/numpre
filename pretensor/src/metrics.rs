@@ -98,6 +98,45 @@ pub fn report(probs: &[f32], labels: &[usize], classes: usize) -> Report {
     Report { n, accuracy: correct as f64 / n.max(1) as f64, auc, sensitivity, specificity, confusion }
 }
 
+/// Sensitivity, specificity and accuracy when "positive" means score >= `thr`.
+pub fn at_threshold(scores: &[f32], positive: &[bool], thr: f32) -> (f64, f64, f64) {
+    let (mut tp, mut fneg, mut tn, mut fpos) = (0f64, 0f64, 0f64, 0f64);
+    for (s, &p) in scores.iter().zip(positive) {
+        match (p, *s >= thr) {
+            (true, true) => tp += 1.0,
+            (true, false) => fneg += 1.0,
+            (false, false) => tn += 1.0,
+            (false, true) => fpos += 1.0,
+        }
+    }
+    let n = (tp + fneg + tn + fpos).max(1.0);
+    (tp / (tp + fneg).max(1.0), tn / (tn + fpos).max(1.0), (tp + tn) / n)
+}
+
+/// Threshold that maximises Youden's J (sensitivity + specificity - 1),
+/// optionally subject to a minimum sensitivity. Pick it on the validation set.
+pub fn choose_threshold(scores: &[f32], positive: &[bool], min_sensitivity: f64) -> f32 {
+    let mut cands: Vec<f32> = scores.to_vec();
+    cands.sort_by(|a, b| a.total_cmp(b));
+    cands.dedup();
+    let mut best = (f64::NEG_INFINITY, 0.5f32);
+    for &t in &cands {
+        let (se, sp, _) = at_threshold(scores, positive, t);
+        if se + 1e-12 < min_sensitivity {
+            continue;
+        }
+        let j = se + sp - 1.0;
+        if j > best.0 {
+            best = (j, t);
+        }
+    }
+    if best.0 == f64::NEG_INFINITY {
+        // no threshold reaches the sensitivity target: use the lowest score (flag everything)
+        return cands.first().copied().unwrap_or(0.5);
+    }
+    best.1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,6 +150,15 @@ mod tests {
         let a = roc_auc(&[0.1, 0.4, 0.4, 0.6, 0.9], &[false, true, false, true, true]).unwrap();
         assert!((a - 5.5 / 6.0).abs() < 1e-12);
         assert_eq!(roc_auc(&[0.3], &[true]), None);
+    }
+    #[test]
+    fn threshold_choice() {
+        let s = [0.1, 0.2, 0.3, 0.6, 0.7, 0.9];
+        let p = [false, false, true, false, true, true];
+        let t = choose_threshold(&s, &p, 0.0);
+        assert_eq!(at_threshold(&s, &p, t).0 + at_threshold(&s, &p, t).1, 1.0 + 2.0 / 3.0);
+        // demand full sensitivity: must go down to 0.3
+        assert_eq!(choose_threshold(&s, &p, 1.0), 0.3);
     }
     #[test]
     fn confusion_sensitivity_specificity() {

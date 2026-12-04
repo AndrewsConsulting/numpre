@@ -18,6 +18,7 @@
 //! }
 //! ```
 
+mod blas;
 pub mod data;
 pub mod metrics;
 pub mod nn;

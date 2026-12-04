@@ -137,3 +137,34 @@ fn cnn_learns_synthetic_shapes() {
     let l1 = ops::cross_entropy(&model.forward(x), y).item();
     assert!(l1 <= l0.item() + 1e-4);
 }
+
+#[test]
+fn grad_weighted_cross_entropy_and_mil_topk() {
+    let mut rng = Rng::new(5);
+    // weighted CE vs finite differences
+    let base: Vec<f32> = (0..6 * 2).map(|_| rng.range(-1.0, 1.0)).collect();
+    let t = [0usize, 1, 1, 0, 1, 1];
+    let w = [3.0f32, 1.0];
+    let x = Tensor::param(base.clone(), &[6, 2]);
+    ops::cross_entropy_weighted(&x, &t, &w).backward();
+    let g = x.grad().unwrap();
+    for i in 0..base.len() {
+        let e = |d: f32| {
+            let mut v = base.clone();
+            v[i] += d;
+            ops::cross_entropy_weighted(&Tensor::new(v, &[6, 2]), &t, &w).item()
+        };
+        let num = (e(1e-2) - e(-1e-2)) / 2e-2;
+        assert!((num - g[i]).abs() < 1e-3, "wce grad {i}: {num} vs {}", g[i]);
+    }
+    // equal weights == plain CE
+    let a = ops::cross_entropy_weighted(&Tensor::new(base.clone(), &[6, 2]), &t, &[1.0, 1.0]).item();
+    let b = ops::cross_entropy(&Tensor::new(base.clone(), &[6, 2]), &t).item();
+    assert!((a - b).abs() < 1e-6);
+
+    // MIL top-k: distinct scores so the selection is stable under small perturbations
+    let tiles = 5;
+    let mut v: Vec<f32> = (0..2 * tiles * 2).map(|i| (i as f32 * 0.731).sin() * 2.0).collect();
+    rng.shuffle(&mut v);
+    check("mil_topk", v, &[2 * tiles, 2], &|x| ops::mil_topk(x, tiles, 2, 0).0, 2e-2);
+}

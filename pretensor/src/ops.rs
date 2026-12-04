@@ -12,7 +12,10 @@ use crate::tensor::Tensor;
 
 /// C = op(A) · op(B), row-major f32. `ta`/`tb` mean A is stored [k,m] / B is [n,k].
 pub(crate) fn gemm(a: &[f32], ta: bool, b: &[f32], tb: bool, m: usize, k: usize, n: usize) -> Vec<f32> {
-    if tb && !ta && !numpre::blas_enabled() {
+    if crate::blas::enabled() && m * n * k > 0 && m.max(n).max(k) < i32::MAX as usize {
+        return crate::blas::sgemm(a, ta, b, tb, m, k, n); // no copies: BLAS reads our buffers directly
+    }
+    if tb && !ta {
         return gemm_abt(a, b, m, k, n);
     }
     let aa = if ta { Array::from_slice(a, &[k, m]).t() } else { Array::from_slice(a, &[m, k]) };
@@ -330,6 +333,87 @@ pub fn cross_entropy(logits: &Tensor, targets: &[usize]) -> Tensor {
         d.iter_mut().for_each(|v| *v *= k);
         vec![Some(d)]
     }))
+}
+
+/// Class-weighted mean cross-entropy: sum_i w[t_i]·nll_i / sum_i w[t_i]
+/// (same definition as PyTorch's `cross_entropy(weight=...)`). Use it to
+/// make rare classes, such as malignant cases, count more in training.
+pub fn cross_entropy_weighted(logits: &Tensor, targets: &[usize], weights: &[f32]) -> Tensor {
+    let s = logits.shape();
+    assert_eq!(s.len(), 2, "cross_entropy_weighted needs [N, classes]");
+    let (n, c) = (s[0], s[1]);
+    assert_eq!(targets.len(), n);
+    assert_eq!(weights.len(), c, "one weight per class");
+    let ld = logits.data();
+    let mut probs = vec![0f32; n * c];
+    let (mut loss, mut wsum) = (0f64, 0f64);
+    for i in 0..n {
+        let row = &ld[i * c..(i + 1) * c];
+        let m = row.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+        let z: f32 = row.iter().map(|v| (v - m).exp()).sum();
+        for j in 0..c {
+            probs[i * c + j] = (row[j] - m).exp() / z;
+        }
+        let w = weights[targets[i]] as f64;
+        loss += w * (z.ln() + m - row[targets[i]]) as f64;
+        wsum += w;
+    }
+    drop(ld);
+    let t = targets.to_vec();
+    let w = weights.to_vec();
+    let wsum = wsum.max(1e-12);
+    Tensor::from_op(vec![(loss / wsum) as f32], &[1], vec![logits.clone()], Box::new(move |g| {
+        let mut d = probs.clone();
+        for i in 0..n {
+            d[i * c + t[i]] -= 1.0;
+            let k = g[0] * w[t[i]] / wsum as f32;
+            d[i * c..(i + 1) * c].iter_mut().for_each(|v| *v *= k);
+        }
+        vec![Some(d)]
+    }))
+}
+
+/// Multiple-instance pooling (MAPLE-style region selection, made trainable).
+/// `logits` holds one row per tile, `tiles` rows per image: [B*T, C].
+/// For each image, the `k` tiles with the highest score for class `pos`
+/// (logit of `pos` minus the largest other logit) are averaged into the
+/// image's logits [B, C]. Returns the pooled logits and, per image, the
+/// selected tile indices (best first). Gradients flow only to selected tiles.
+pub fn mil_topk(logits: &Tensor, tiles: usize, k: usize, pos: usize) -> (Tensor, Vec<Vec<usize>>) {
+    let s = logits.shape();
+    assert_eq!(s.len(), 2);
+    let (rows, c) = (s[0], s[1]);
+    assert!(rows % tiles == 0 && k >= 1 && k <= tiles && pos < c);
+    let b = rows / tiles;
+    let ld = logits.data();
+    let score = |r: &[f32]| r[pos] - (0..c).filter(|&j| j != pos).map(|j| r[j]).fold(f32::NEG_INFINITY, f32::max);
+    let mut sel = Vec::with_capacity(b);
+    let mut out = vec![0f32; b * c];
+    for i in 0..b {
+        let mut idx: Vec<usize> = (0..tiles).collect();
+        idx.sort_by(|&x, &y| score(&ld[(i * tiles + y) * c..(i * tiles + y + 1) * c]).total_cmp(&score(&ld[(i * tiles + x) * c..(i * tiles + x + 1) * c])));
+        idx.truncate(k);
+        for &t in &idx {
+            for j in 0..c {
+                out[i * c + j] += ld[(i * tiles + t) * c + j] / k as f32;
+            }
+        }
+        sel.push(idx);
+    }
+    drop(ld);
+    let selc = sel.clone();
+    let t = Tensor::from_op(out, &[b, c], vec![logits.clone()], Box::new(move |g| {
+        let mut d = vec![0f32; rows * c];
+        for (i, idx) in selc.iter().enumerate() {
+            for &t in idx {
+                for j in 0..c {
+                    d[(i * tiles + t) * c + j] += g[i * c + j] / k as f32;
+                }
+            }
+        }
+        vec![Some(d)]
+    }));
+    (t, sel)
 }
 
 /// Index of the largest value in each row of [N,C].

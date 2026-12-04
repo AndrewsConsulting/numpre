@@ -24,9 +24,9 @@ for (x, y) in train.batches(64, Some(&mut rng)) {
 | Area | Contents |
 |---|---|
 | Tensor | f32, NCHW layout, reverse-mode autograd, `backward()`, `no_grad()` |
-| Ops | `matmul`, `add`, `scale`, `add_bias`, `relu`, `conv2d` (stride, padding), `max_pool2d`, `flatten`/`reshape`, `cross_entropy` |
+| Ops | `matmul`, `add`, `scale`, `add_bias`, `relu`, `conv2d` (stride, padding), `max_pool2d`, `flatten`/`reshape`, `cross_entropy`, `cross_entropy_weighted`, `mil_topk` |
 | Layers | `Linear`, `Conv2d`, `ReLU`, `MaxPool2d`, `Flatten`, `Sequential`, `small_cnn`, `medium_cnn` |
-| Metrics | ROC AUC (binary / macro one-vs-rest), accuracy, sensitivity, specificity, confusion matrix |
+| Metrics | ROC AUC (binary / macro one-vs-rest), accuracy, sensitivity, specificity, confusion matrix, validation-chosen threshold |
 | Optimizers | `Sgd` (momentum, weight decay), `Adam` |
 | Data | MedMNIST download + `.npz` loader (any NumPy `.npz`/`.npy`), MNIST/Fashion-MNIST IDX files (plain or `.gz`), image folders (`root/<class>/*.png\|jpg`, RGB or grayscale, resized), synthetic shapes |
 | Speed | convolution as im2col + one large GEMM per layer; Accelerate on macOS; rayon across cores |
@@ -88,6 +88,27 @@ Use `MEDMNIST_ROOT` to change the download folder, or `PRETENSOR_MEDMNIST_URL` t
 Both libraries keep the epoch with the best validation AUC and evaluate it once on the test split.
 Multi-label ChestMNIST and the 3D datasets are not supported yet.
 **For research and education only. Not a diagnostic tool.**
+
+## MAPLE-style two-stage pipeline for breast images
+`examples/maple_breast.rs` adapts the MAPLE idea (a small model picks the regions that matter, then a second model decides only from those) to breast imaging, in pure Rust:
+
+1. **Stage 1, region selection:** a small CNN scores every 32×32 tile of the image.
+   - It learns from image-level labels only, through multiple-instance learning: an image's prediction is the mean of its top-k tiles. No lesion outlines are needed.
+2. **Stage 2, decision:** a second CNN sees only the top 3 spread-out tiles plus a low-resolution overview of the whole image.
+   - It outputs the probability of the positive class (class 0 = malignant in BreastMNIST) and a structured text report that lists the regions.
+3. **Tuning for the rare class:**
+   - class-weighted loss and left-right flips during training;
+   - the best epoch is chosen by validation AUC;
+   - the decision threshold is chosen on the validation set (Youden's J, or a minimum sensitivity with `--min-sens`).
+
+```bash
+# Rust only (downloads BreastMNIST at 128x128 from Zenodo)
+cargo run --release -p pretensor --example maple_breast -- breastmnist_128
+
+# the same method in PyTorch, then a comparison of accuracy, speed and memory
+python3 pretensor/tests/maple_compare.py breastmnist_128 --threads 4 --seeds 0 1 2
+```
+MAPLE's second stage is a large language model writing reports. Here it is a small classifier plus a template report, so both libraries can be compared like for like. **For research and education only. Not a diagnostic tool.**
 
 ## Train
 ```bash

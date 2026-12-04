@@ -297,7 +297,8 @@ pub fn load_medmnist(path: &Path, split: &str) -> Result<Dataset, String> {
 /// `PRETENSOR_MEDMNIST_URL` to use a mirror (files must keep their names).
 pub const MEDMNIST_URL: &str = "https://zenodo.org/records/10519652/files";
 
-/// The 2D MedMNIST datasets this loader supports (28×28; ChestMNIST is multi-label).
+/// The 2D MedMNIST datasets this loader supports (ChestMNIST is multi-label).
+/// Append `_64`, `_128` or `_224` for the larger MedMNIST+ versions.
 pub const MEDMNIST_2D: &[&str] = &[
     "pathmnist", "dermamnist", "octmnist", "pneumoniamnist", "retinamnist", "breastmnist",
     "bloodmnist", "tissuemnist", "organamnist", "organcmnist", "organsmnist",
@@ -324,7 +325,12 @@ fn valid_medmnist(path: &Path) -> bool {
 pub fn download_medmnist(name: &str) -> Result<std::path::PathBuf, String> {
     use std::io::Write;
     let name = name.trim_end_matches(".npz").to_lowercase();
-    if !MEDMNIST_2D.contains(&name.as_str()) {
+    // MedMNIST+ larger sizes are published as <name>_64 / _128 / _224
+    let base_name = match name.rsplit_once('_') {
+        Some((b, sz)) if ["64", "128", "224"].contains(&sz) => b,
+        _ => name.as_str(),
+    };
+    if !MEDMNIST_2D.contains(&base_name) {
         return Err(format!("unknown or unsupported dataset '{name}'; choose one of: {}", MEDMNIST_2D.join(", ")));
     }
     let dir = medmnist_dir();
@@ -358,4 +364,68 @@ pub fn download_medmnist(name: &str) -> Result<std::path::PathBuf, String> {
     std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
     eprintln!("saved {} ({:.1} MB)", dest.display(), total as f64 / 1e6);
     Ok(dest)
+}
+
+// ---------------------------------------------------------------- regions (for two-stage pipelines)
+
+/// Cut each image of `x` [N,C,H,W] into tile×tile patches every `stride`
+/// pixels. Returns patches [N*T, C, tile, tile] (image-major) and the
+/// top-left (y, x) of each of the T patches.
+pub fn extract_tiles(x: &[f32], n: usize, c: usize, h: usize, w: usize, tile: usize, stride: usize) -> (Vec<f32>, Vec<(usize, usize)>) {
+    assert!(tile <= h && tile <= w && stride >= 1);
+    let mut pos = Vec::new();
+    for y in (0..=h - tile).step_by(stride) {
+        for xx in (0..=w - tile).step_by(stride) {
+            pos.push((y, xx));
+        }
+    }
+    let t = pos.len();
+    let mut out = vec![0f32; n * t * c * tile * tile];
+    use rayon::prelude::*;
+    out.par_chunks_mut(c * tile * tile).enumerate().for_each(|(k, dst)| {
+        let (i, ti) = (k / t, k % t);
+        let (y0, x0) = pos[ti];
+        for ch in 0..c {
+            let plane = &x[(i * c + ch) * h * w..(i * c + ch + 1) * h * w];
+            for dy in 0..tile {
+                let src = &plane[(y0 + dy) * w + x0..(y0 + dy) * w + x0 + tile];
+                dst[(ch * tile + dy) * tile..(ch * tile + dy + 1) * tile].copy_from_slice(src);
+            }
+        }
+    });
+    (out, pos)
+}
+
+/// Area-average downsample [N,C,H,W] -> [N,C,out,out] (H and W must be multiples of `out`).
+pub fn downsample(x: &[f32], n: usize, c: usize, h: usize, w: usize, out: usize) -> Vec<f32> {
+    assert!(h % out == 0 && w % out == 0, "downsample needs H, W divisible by {out}");
+    let (fy, fx) = (h / out, w / out);
+    let mut o = vec![0f32; n * c * out * out];
+    for p in 0..n * c {
+        let plane = &x[p * h * w..(p + 1) * h * w];
+        for y in 0..out {
+            for xx in 0..out {
+                let mut s = 0f32;
+                for dy in 0..fy {
+                    for dx in 0..fx {
+                        s += plane[(y * fy + dy) * w + xx * fx + dx];
+                    }
+                }
+                o[(p * out + y) * out + xx] = s / (fy * fx) as f32;
+            }
+        }
+    }
+    o
+}
+
+/// Mirror selected images left-right in place ([N,C,H,W]); a light augmentation.
+pub fn hflip(x: &mut [f32], n: usize, c: usize, h: usize, w: usize, which: &[bool]) {
+    for i in 0..n {
+        if !which[i] {
+            continue;
+        }
+        for row in x[i * c * h * w..(i + 1) * c * h * w].chunks_mut(w) {
+            row.reverse();
+        }
+    }
 }
