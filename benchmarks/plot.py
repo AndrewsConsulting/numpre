@@ -2,7 +2,7 @@
 
     python3 benchmarks/plot.py benchmarks/m4-2026-12-04
 
-Reads results.csv and progression.csv, writes speedups.svg and progression.svg
+Reads results.csv and progression.csv, writes times.svg, speedups.svg and progression.svg
 next to them. Needs matplotlib.
 """
 import csv
@@ -59,9 +59,10 @@ def speedups(folder):
         ax.text(max(a[i], o[i]) * 1.08, i, f"{a[i]:.2f}×", va="center", fontsize=8.5, color=INK)
     ax.set_yticks(range(n))
     ax.set_yticklabels([r["workload"] for r in rows], fontsize=8.5)
-    ax.set_ylim(-0.7, n - 0.3)
-    ax.set_title("numpre speed-up over NumPy on Apple M4\n(log scale; label = all cores; right of 1× means numpre is faster)",
+    ax.set_ylim(-1.3, n - 0.3)
+    ax.set_title("numpre speed-up over NumPy on Apple M4\nNumPy time ÷ numpre time, log scale. Right of the\nNumPy line = numpre faster. Labels: all cores.",
                  loc="left", fontsize=11, color=INK, pad=28)
+    ax.text(1, -0.75, " ← NumPy (1×)", color=MUTED, fontsize=9, va="top", ha="left")
     ax.legend(loc="lower right", frameon=False, fontsize=9)
     fig.tight_layout()
     out = os.path.join(folder, "speedups.svg")
@@ -102,7 +103,47 @@ def progression(folder):
     return out
 
 
+def times(folder):
+    """NumPy and numpre side by side: time per workload (lower is better)."""
+    rows = read(os.path.join(folder, "results.csv"))
+    series = [("numpy_ms", "NumPy", C[2]), ("numpre_all_ms", "numpre, all 10 cores", C[0]), ("numpre_1core_ms", "numpre, 1 core", C[1])]
+    n = len(rows)
+    fig, ax = plt.subplots(figsize=(9, 0.62 * n + 1.6))
+    allv = [float(r[k]) for r in rows for k, _, _ in series]
+    lo, hi = min(allv) * 0.5, max(allv) * 6
+    ax.set_xscale("log")
+    ax.set_xlim(lo, hi)
+    ticks = [t for t in (0.001, 0.01, 0.1, 1, 10, 100) if lo <= t <= hi]
+    ax.xaxis.set_major_locator(FixedLocator(ticks))
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g} ms"))
+    ax.xaxis.tick_top()
+    ax.grid(axis="x", color=GRID, linewidth=1)
+    for sp in ("left", "right", "bottom", "top"):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(axis="both", length=0)
+    h = 0.27
+    for i, r in enumerate(rows):
+        for j, (k, label, col) in enumerate(series):
+            v = float(r[k])
+            y = i + (j - 1) * h
+            ax.barh(y, v - lo, left=lo, height=h * 0.86, color=col, label=label if i == 0 else None, zorder=2)
+            ax.text(v * 1.08, y, f"{v:g}", va="center", fontsize=7, color=INK)
+    ax.set_yticks(range(n))
+    ax.set_yticklabels([r["workload"] for r in rows], fontsize=8.5)
+    ax.set_ylim(n - 0.5, -0.6)
+    ax.set_title("Time per workload on Apple M4: NumPy vs numpre\n(milliseconds, log scale; shorter bar = faster)",
+                 loc="left", fontsize=11, color=INK, pad=62)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.008), ncol=3, frameon=False, fontsize=9)
+    fig.tight_layout()
+    out = os.path.join(folder, "times.svg")
+    fig.savefig(out, format="svg", metadata={"Date": None})
+    plt.close(fig)
+    return out
+
+
 if __name__ == "__main__":
     folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "m4-2026-12-04")
+    print(times(folder))
     print(speedups(folder))
     print(progression(folder))

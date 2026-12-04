@@ -39,7 +39,7 @@ Check from Rust with `numpre::blas_enabled()` / `numpre::accel_enabled()`, or fr
 ## Benchmarks — measured on Apple M4
 **Full results, charts and raw data: [BENCHMARKS.md](BENCHMARKS.md).**
 
-![numpre speed-up over NumPy, Apple M4](benchmarks/m4-2026-12-04/speedups.svg)
+![Time per workload: NumPy vs numpre on Apple M4](benchmarks/m4-2026-12-04/times.svg)
 
 MacBook Air M4, 10 threads, macOS 26.6, NumPy 2.5.2 using Accelerate, float32.
 Command: `python3 stress/run.py --quick`. Best of N runs; speed-up = NumPy time ÷ numpre time (higher is better for numpre).

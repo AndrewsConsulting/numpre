@@ -13,6 +13,14 @@ All numbers on this page were measured, not estimated. Each run's raw output is 
 - **Peak memory, whole suite:** numpre 480.4 MB, NumPy 560.5 MB. The transformer pass reused 327 pooled buffers and made 0 new allocations.
 - **Result:** numpre was at least 5% faster (speed-up ≥ 1.05×) on **27 of 31 workloads with all cores** and on **17 of 31 on a single core**.
 
+### NumPy vs numpre, side by side
+Time for each workload: green is NumPy, blue is numpre on all 10 cores, orange is numpre on 1 core. Shorter bars are faster.
+
+![Time per workload: NumPy vs numpre on Apple M4](benchmarks/m4-2026-12-04/times.svg)
+
+### Speed-up over NumPy
+The same results as one ratio per workload: NumPy time ÷ numpre time. The vertical NumPy line is 1×; dots to its right mean numpre was faster.
+
 ![numpre speed-up over NumPy per workload, Apple M4](benchmarks/m4-2026-12-04/speedups.svg)
 
 ### How each Mac-specific change moved the results
